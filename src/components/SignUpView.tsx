@@ -10,8 +10,12 @@ import {
   Users,
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
-import { EVENT_CATEGORY_META, type SignUpForm } from '../types';
-import { formatDateLong, formatTime } from '../utils/format';
+import type { SignUpForm } from '../types';
+import {
+  formatDateLong,
+  formatEventDateRange,
+  formatEventTimeRange,
+} from '../utils/format';
 
 interface SignUpViewProps {
   initialEventId?: string | null;
@@ -22,7 +26,7 @@ export function SignUpView({
   initialEventId,
   onGoToAdminFormBuilder,
 }: SignUpViewProps) {
-  const { events, signUpForms, submissions, addSubmission } = usePTA();
+  const { events, signUpForms, submissions, addSubmission, getCategoryMeta } = usePTA();
 
   const eventMap = useMemo(
     () => new Map(events.map((e) => [e.id, e])),
@@ -64,6 +68,7 @@ export function SignUpView({
   const [fieldValues, setFieldValues] = useState<Record<string, string | boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedName, setJustSubmittedName] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset form inputs when switching forms
   useEffect(() => {
@@ -88,9 +93,9 @@ export function SignUpView({
     return counts;
   }, [activeSubmissions]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeItem) return;
+    if (!activeItem || isSubmitting) return;
     const { form, event } = activeItem;
 
     if (!form.isOpen) {
@@ -129,21 +134,29 @@ export function SignUpView({
       }
     }
 
-    addSubmission({
-      formId: form.id,
-      eventId: event.id,
-      slotId: selectedSlotId || undefined,
-      respondentName: respondentName.trim(),
-      respondentEmail: respondentEmail.trim(),
-      responses: fieldValues,
-    });
-
-    setJustSubmittedName(respondentName.trim());
-    setRespondentName('');
-    setRespondentEmail('');
-    setSelectedSlotId('');
-    setFieldValues({});
+    setIsSubmitting(true);
     setErrorMsg(null);
+    try {
+      const submittedName = respondentName.trim();
+      await addSubmission({
+        formId: form.id,
+        eventId: event.id,
+        slotId: selectedSlotId || undefined,
+        respondentName: submittedName,
+        respondentEmail: respondentEmail.trim(),
+        responses: fieldValues,
+      });
+
+      setJustSubmittedName(submittedName);
+      setRespondentName('');
+      setRespondentEmail('');
+      setSelectedSlotId('');
+      setFieldValues({});
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to submit sign-up. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -158,7 +171,7 @@ export function SignUpView({
             Event Sign-Ups
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Lend a hand at school events, donate treats, or RSVP for upcoming K–5 family nights.
+            Lend a hand at school events, donate treats, or RSVP for upcoming K5 family nights.
           </p>
         </div>
         <button
@@ -201,7 +214,7 @@ export function SignUpView({
               const subsCount = submissions.filter((s) => s.formId === form.id).length;
               const totalSpots = form.slots.reduce((sum, s) => sum + s.capacity, 0);
               const pct = totalSpots > 0 ? Math.min(100, Math.round((subsCount / totalSpots) * 100)) : 0;
-              const meta = EVENT_CATEGORY_META[event.category];
+              const meta = getCategoryMeta(event.category);
 
               return (
                 <button
@@ -233,7 +246,7 @@ export function SignUpView({
                     {form.title}
                   </div>
                   <div className="mt-1 text-xs font-medium text-slate-500">
-                    {event.title} · {formatDateLong(event.date)}
+                    {event.title} · {formatEventDateRange(event)}
                   </div>
 
                   {totalSpots > 0 ? (
@@ -284,11 +297,11 @@ export function SignUpView({
                   <div className="mt-4 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
                     <span className="inline-flex items-center gap-1.5">
                       <CalendarDays className="h-3.5 w-3.5 text-teal-700" />
-                      {formatDateLong(activeItem.event.date)}
+                      {formatEventDateRange(activeItem.event)}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 text-teal-700" />
-                      {formatTime(activeItem.event.startTime)} – {formatTime(activeItem.event.endTime)}
+                      {formatEventTimeRange(activeItem.event)}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <MapPin className="h-3.5 w-3.5 text-teal-700" />
@@ -518,10 +531,11 @@ export function SignUpView({
                     <div className="flex items-center justify-end border-t border-[#EFEAE0] pt-4">
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
+                        disabled={isSubmitting}
+                        className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800 disabled:opacity-60"
                       >
                         <ClipboardCheck className="h-4 w-4" />
-                        Submit Sign-Up
+                        {isSubmitting ? 'Submitting...' : 'Submit Sign-Up'}
                       </button>
                     </div>
                   </form>
@@ -574,3 +588,4 @@ export function SignUpView({
     </div>
   );
 }
+

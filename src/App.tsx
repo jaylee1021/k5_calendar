@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PTAProvider } from './context/PTAContext';
+import { PTAProvider, usePTA } from './context/PTAContext';
 import { Navbar } from './components/Navbar';
 import { CalendarView } from './components/CalendarView';
 import { SignUpView } from './components/SignUpView';
@@ -8,6 +8,7 @@ import { AdminPortal, type AdminTab } from './components/admin/AdminPortal';
 import type { NavSection } from './types';
 
 function PTAAppShell() {
+  const { backendMode } = usePTA();
   const [activeSection, setActiveSection] = useState<NavSection>('calendar');
   const [signUpTargetEventId, setSignUpTargetEventId] = useState<string | null>(null);
   const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('events');
@@ -67,7 +68,10 @@ function PTAAppShell() {
       <footer className="mt-12 border-t border-[#E7E2D8] bg-white/60 py-6">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
           <div>
-            <strong className="text-slate-700">Oakridge Elementary K–5 PTA</strong> · All changes save automatically to your browser.
+            <strong className="text-slate-700">TCPC K5 PTA</strong> ·{' '}
+            {backendMode === 'api'
+              ? 'Synced live with Cloudflare D1.'
+              : 'Running in local browser storage mode.'}
           </div>
           <div className="flex items-center gap-4">
             <button
@@ -112,3 +116,4 @@ export default function App() {
     </PTAProvider>
   );
 }
+

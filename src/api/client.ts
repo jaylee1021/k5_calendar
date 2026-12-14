@@ -1,0 +1,179 @@
+import type {
+  EventCategoryItem,
+  FinanceSettings,
+  FinanceTransaction,
+  PTAEvent,
+  SignUpForm,
+  SignUpSubmission,
+} from '../types';
+
+const TOKEN_STORAGE_KEY = 'tcpc_k5_admin_token';
+
+export function getStoredAdminToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAdminToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  includeAuth = false
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (includeAuth) {
+    const token = getStoredAdminToken();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
+
+  const res = await fetch(path, { ...options, headers });
+  const contentType = res.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await res.json().catch(() => null) : null;
+
+  if (!res.ok) {
+    const msg =
+      (data && typeof data === 'object' && 'error' in data && String(data.error)) ||
+      `Request failed (${res.status})`;
+    throw new ApiError(msg, res.status);
+  }
+
+  if (!isJson) {
+    throw new ApiError('Unexpected non-JSON response from API.', 502);
+  }
+
+  return data as T;
+}
+
+export interface BootstrapResponse {
+  events: PTAEvent[];
+  eventCategories: EventCategoryItem[];
+  signUpForms: SignUpForm[];
+  submissions: SignUpSubmission[];
+  transactions: FinanceTransaction[];
+  financeSettings: FinanceSettings;
+  isAdmin: boolean;
+  isDevEnvironment: boolean;
+}
+
+export const ptaApi = {
+  bootstrap: () => request<BootstrapResponse>('/api/bootstrap', { method: 'GET' }, true),
+
+  login: (passcode: string) =>
+    request<{ token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ passcode }),
+    }),
+
+  submitSignUp: (submission: Omit<SignUpSubmission, 'id' | 'submittedAt'>) =>
+    request<SignUpSubmission>('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify(submission),
+    }),
+
+  // Admin endpoints
+  createEvent: (event: Omit<PTAEvent, 'id'>) =>
+    request<PTAEvent>(
+      '/api/admin/events',
+      { method: 'POST', body: JSON.stringify(event) },
+      true
+    ),
+
+  updateEvent: (id: string, updates: Partial<Omit<PTAEvent, 'id'>>) =>
+    request<PTAEvent>(
+      `/api/admin/events/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(updates) },
+      true
+    ),
+
+  deleteEvent: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/events/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
+  createCategory: (label: string, colorPresetId: string) =>
+    request<EventCategoryItem>(
+      '/api/admin/categories',
+      { method: 'POST', body: JSON.stringify({ label, colorPresetId }) },
+      true
+    ),
+
+  saveForm: (form: Omit<SignUpForm, 'id' | 'createdAt'> & { id?: string }) =>
+    request<SignUpForm>(
+      '/api/admin/forms',
+      { method: 'POST', body: JSON.stringify(form) },
+      true
+    ),
+
+  deleteForm: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/forms/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
+  getAdminSubmissions: () =>
+    request<SignUpSubmission[]>('/api/admin/submissions', { method: 'GET' }, true),
+
+  deleteSubmission: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/submissions/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
+  createTransaction: (txn: Omit<FinanceTransaction, 'id'>) =>
+    request<FinanceTransaction>(
+      '/api/admin/transactions',
+      { method: 'POST', body: JSON.stringify(txn) },
+      true
+    ),
+
+  updateTransaction: (id: string, updates: Partial<Omit<FinanceTransaction, 'id'>>) =>
+    request<FinanceTransaction>(
+      `/api/admin/transactions/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(updates) },
+      true
+    ),
+
+  deleteTransaction: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/transactions/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
+  updateFinanceSettings: (updates: Partial<FinanceSettings>) =>
+    request<FinanceSettings>(
+      '/api/admin/finance-settings',
+      { method: 'PUT', body: JSON.stringify(updates) },
+      true
+    ),
+};
+

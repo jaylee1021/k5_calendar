@@ -65,7 +65,7 @@ export function AdminFinanceTab() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const handleTxnSubmit = (e: React.FormEvent) => {
+  const handleTxnSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericAmount = parseFloat(txnForm.amount);
     if (!txnForm.description.trim() || isNaN(numericAmount) || numericAmount <= 0) return;
@@ -82,16 +82,20 @@ export function AdminFinanceTab() {
       notes: txnForm.notes.trim() || undefined,
     };
 
-    if (editingId) {
-      updateTransaction(editingId, payload);
-      showToast(`Updated transaction "${payload.description}".`);
-      setEditingId(null);
-    } else {
-      addTransaction(payload);
-      showToast(`Recorded ${payload.type} of ${formatCurrency(payload.amount)}.`);
-    }
+    try {
+      if (editingId) {
+        await updateTransaction(editingId, payload);
+        showToast(`Updated transaction "${payload.description}".`);
+        setEditingId(null);
+      } else {
+        await addTransaction(payload);
+        showToast(`Recorded ${payload.type} of ${formatCurrency(payload.amount)}.`);
+      }
 
-    setTxnForm(emptyTxnForm);
+      setTxnForm(emptyTxnForm);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to save transaction.');
+    }
   };
 
   const startEdit = (txn: FinanceTransaction) => {
@@ -110,15 +114,19 @@ export function AdminFinanceTab() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateFinanceSettings({
-      startingBalance: parseFloat(startingBalance) || 0,
-      fundraisingGoal: parseFloat(fundraisingGoal) || 0,
-      fundraisingGoalLabel: goalLabel.trim() || 'Annual Fundraising Goal',
-      categoryBudgets: budgets,
-    });
-    showToast('Updated fiscal year budgets and fundraising goal.');
+    try {
+      await updateFinanceSettings({
+        startingBalance: parseFloat(startingBalance) || 0,
+        fundraisingGoal: parseFloat(fundraisingGoal) || 0,
+        fundraisingGoalLabel: goalLabel.trim() || 'Annual Fundraising Goal',
+        categoryBudgets: budgets,
+      });
+      showToast('Updated fiscal year budgets and fundraising goal.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update settings.');
+    }
   };
 
   return (
@@ -513,3 +521,4 @@ export function AdminFinanceTab() {
     </div>
   );
 }
+

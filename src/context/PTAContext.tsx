@@ -1,4 +1,10 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  ApiError,
+  getStoredAdminToken,
+  ptaApi,
+  setStoredAdminToken,
+} from '../api/client';
 import {
   SEED_EVENTS,
   SEED_FINANCE_SETTINGS,
@@ -6,65 +12,97 @@ import {
   SEED_SUBMISSIONS,
   SEED_TRANSACTIONS,
 } from '../data/seedData';
-import type {
-  FinanceSettings,
-  FinanceTransaction,
-  PTAEvent,
-  SignUpForm,
-  SignUpSubmission,
+import {
+  CATEGORY_COLOR_PRESETS,
+  DEFAULT_EVENT_CATEGORIES,
+  FALLBACK_CATEGORY_META,
+  type EventCategoryItem,
+  type EventCategoryMeta,
+  type FinanceSettings,
+  type FinanceTransaction,
+  type PTAEvent,
+  type SignUpForm,
+  type SignUpSubmission,
 } from '../types';
 import { generateId } from '../utils/format';
 
-const STORAGE_KEY = 'oakridge_k5_pta_state_v1';
+const STORAGE_KEY = 'tcpc_k5_pta_state_v1';
 
 interface PTAStoreState {
   events: PTAEvent[];
+  eventCategories: EventCategoryItem[];
   signUpForms: SignUpForm[];
   submissions: SignUpSubmission[];
   transactions: FinanceTransaction[];
   financeSettings: FinanceSettings;
 }
 
+export type BackendMode = 'connecting' | 'api' | 'local';
+
 interface PTAContextValue extends PTAStoreState {
+  backendMode: BackendMode;
+  isLoading: boolean;
+  isAdminAuthenticated: boolean;
+  isDevEnvironment: boolean;
+  loginAdmin: (passcode: string) => Promise<void>;
+  logoutAdmin: () => void;
+  refreshData: () => Promise<void>;
+
   // Event CRUD
-  addEvent: (event: Omit<PTAEvent, 'id'>) => PTAEvent;
-  updateEvent: (id: string, updates: Partial<Omit<PTAEvent, 'id'>>) => void;
-  deleteEvent: (id: string) => void;
+  addEvent: (event: Omit<PTAEvent, 'id'>) => Promise<PTAEvent>;
+  updateEvent: (id: string, updates: Partial<Omit<PTAEvent, 'id'>>) => Promise<void>;
+  deleteEvent: (id: string) => Promise<void>;
+
+  // Event Category CRUD
+  addEventCategory: (label: string, colorPresetId: string) => Promise<EventCategoryItem>;
+  getCategoryMeta: (categoryId: string) => EventCategoryMeta;
 
   // Sign-Up Form CRUD
-  saveSignUpForm: (form: Omit<SignUpForm, 'id' | 'createdAt'> & { id?: string }) => SignUpForm;
-  deleteSignUpForm: (id: string) => void;
+  saveSignUpForm: (
+    form: Omit<SignUpForm, 'id' | 'createdAt'> & { id?: string }
+  ) => Promise<SignUpForm>;
+  deleteSignUpForm: (id: string) => Promise<void>;
   getFormByEventId: (eventId: string) => SignUpForm | undefined;
 
   // Sign-Up Submissions
-  addSubmission: (submission: Omit<SignUpSubmission, 'id' | 'submittedAt'>) => SignUpSubmission;
-  deleteSubmission: (id: string) => void;
+  addSubmission: (
+    submission: Omit<SignUpSubmission, 'id' | 'submittedAt'>
+  ) => Promise<SignUpSubmission>;
+  deleteSubmission: (id: string) => Promise<void>;
 
   // Finance CRUD
-  addTransaction: (txn: Omit<FinanceTransaction, 'id'>) => FinanceTransaction;
-  updateTransaction: (id: string, updates: Partial<Omit<FinanceTransaction, 'id'>>) => void;
-  deleteTransaction: (id: string) => void;
-  updateFinanceSettings: (updates: Partial<FinanceSettings>) => void;
+  addTransaction: (txn: Omit<FinanceTransaction, 'id'>) => Promise<FinanceTransaction>;
+  updateTransaction: (
+    id: string,
+    updates: Partial<Omit<FinanceTransaction, 'id'>>
+  ) => Promise<void>;
+  deleteTransaction: (id: string) => Promise<void>;
+  updateFinanceSettings: (updates: Partial<FinanceSettings>) => Promise<void>;
 
-  // Reset
+  // Local demo reset
   resetDemoData: () => void;
 }
 
 const defaultState: PTAStoreState = {
   events: SEED_EVENTS,
+  eventCategories: DEFAULT_EVENT_CATEGORIES,
   signUpForms: SEED_SIGNUP_FORMS,
   submissions: SEED_SUBMISSIONS,
   transactions: SEED_TRANSACTIONS,
   financeSettings: SEED_FINANCE_SETTINGS,
 };
 
-function loadInitialState(): PTAStoreState {
+function loadLocalState(): PTAStoreState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState;
     const parsed = JSON.parse(raw) as Partial<PTAStoreState>;
     return {
       events: parsed.events ?? SEED_EVENTS,
+      eventCategories:
+        parsed.eventCategories && parsed.eventCategories.length > 0
+          ? parsed.eventCategories
+          : DEFAULT_EVENT_CATEGORIES,
       signUpForms: parsed.signUpForms ?? SEED_SIGNUP_FORMS,
       submissions: parsed.submissions ?? SEED_SUBMISSIONS,
       transactions: parsed.transactions ?? SEED_TRANSACTIONS,
@@ -78,17 +116,100 @@ function loadInitialState(): PTAStoreState {
 const PTAContext = createContext<PTAContextValue | null>(null);
 
 export function PTAProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<PTAStoreState>(loadInitialState);
+  const [state, setState] = useState<PTAStoreState>(loadLocalState);
+  const [backendMode, setBackendMode] = useState<BackendMode>('connecting');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [isDevEnvironment, setIsDevEnvironment] = useState(false);
+
+  const refreshData = useCallback(async () => {
+    try {
+      const data = await ptaApi.bootstrap();
+      setState({
+        events: data.events,
+        eventCategories:
+          data.eventCategories.length > 0 ? data.eventCategories : DEFAULT_EVENT_CATEGORIES,
+        signUpForms: data.signUpForms,
+        submissions: data.submissions,
+        transactions: data.transactions,
+        financeSettings: data.financeSettings,
+      });
+      setIsAdminAuthenticated(data.isAdmin);
+      setIsDevEnvironment(data.isDevEnvironment);
+      setBackendMode('api');
+    } catch {
+      // Backend Worker not reachable (e.g. standalone `vite` dev without `wrangler dev`).
+      // Fall back gracefully to local browser storage.
+      setState(loadLocalState());
+      setBackendMode('local');
+      setIsDevEnvironment(true);
+      setIsAdminAuthenticated(Boolean(getStoredAdminToken()));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
+    void refreshData();
+  }, [refreshData]);
+
+  // Persist locally when running in standalone local fallback mode
+  useEffect(() => {
+    if (backendMode !== 'local') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      // Ignore storage quota errors
+      // ignore quota errors
     }
-  }, [state]);
+  }, [state, backendMode]);
 
-  const addEvent: PTAContextValue['addEvent'] = (eventData) => {
+  const handleApiError = (err: unknown): never => {
+    if (err instanceof ApiError && err.status === 401) {
+      setStoredAdminToken(null);
+      setIsAdminAuthenticated(false);
+    }
+    throw err;
+  };
+
+  const loginAdmin = async (passcode: string) => {
+    if (backendMode === 'local') {
+      if (passcode.trim() !== 'tcpc-admin') {
+        throw new Error('Invalid local admin passcode (use "tcpc-admin" in local offline mode).');
+      }
+      setStoredAdminToken('local-dev-token');
+      setIsAdminAuthenticated(true);
+      return;
+    }
+
+    const { token } = await ptaApi.login(passcode);
+    setStoredAdminToken(token);
+    setIsAdminAuthenticated(true);
+    // Re-fetch bootstrap with admin token so private submission emails & answers populate
+    await refreshData();
+  };
+
+  const logoutAdmin = () => {
+    setStoredAdminToken(null);
+    setIsAdminAuthenticated(false);
+    if (backendMode === 'api') {
+      void refreshData();
+    }
+  };
+
+  const addEvent: PTAContextValue['addEvent'] = async (eventData) => {
+    if (backendMode === 'api') {
+      try {
+        const created = await ptaApi.createEvent(eventData);
+        setState((prev) => ({
+          ...prev,
+          events: [...prev.events, created].sort((a, b) => a.date.localeCompare(b.date)),
+        }));
+        return created;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
     const newEvent: PTAEvent = { ...eventData, id: generateId('evt') };
     setState((prev) => ({
       ...prev,
@@ -97,7 +218,22 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     return newEvent;
   };
 
-  const updateEvent: PTAContextValue['updateEvent'] = (id, updates) => {
+  const updateEvent: PTAContextValue['updateEvent'] = async (id, updates) => {
+    if (backendMode === 'api') {
+      try {
+        const updated = await ptaApi.updateEvent(id, updates);
+        setState((prev) => ({
+          ...prev,
+          events: prev.events
+            .map((e) => (e.id === id ? updated : e))
+            .sort((a, b) => a.date.localeCompare(b.date)),
+        }));
+        return;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
     setState((prev) => ({
       ...prev,
       events: prev.events
@@ -106,7 +242,14 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const deleteEvent: PTAContextValue['deleteEvent'] = (id) => {
+  const deleteEvent: PTAContextValue['deleteEvent'] = async (id) => {
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteEvent(id);
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
     setState((prev) => ({
       ...prev,
       events: prev.events.filter((e) => e.id !== id),
@@ -115,8 +258,95 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const saveSignUpForm: PTAContextValue['saveSignUpForm'] = (formData) => {
-    const existingById = formData.id ? state.signUpForms.find((f) => f.id === formData.id) : undefined;
+  const addEventCategory: PTAContextValue['addEventCategory'] = async (
+    label,
+    colorPresetId
+  ) => {
+    if (backendMode === 'api') {
+      try {
+        const created = await ptaApi.createCategory(label, colorPresetId);
+        setState((prev) => ({
+          ...prev,
+          eventCategories: prev.eventCategories.some((c) => c.id === created.id)
+            ? prev.eventCategories
+            : [...prev.eventCategories, created],
+        }));
+        return created;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    const trimmed = label.trim();
+    const existing = state.eventCategories.find(
+      (c) => c.label.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) return existing;
+
+    const preset =
+      CATEGORY_COLOR_PRESETS.find((p) => p.id === colorPresetId) ??
+      CATEGORY_COLOR_PRESETS[0];
+
+    const baseSlug =
+      trimmed
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'category';
+
+    let id = baseSlug;
+    let counter = 2;
+    while (state.eventCategories.some((c) => c.id === id)) {
+      id = `${baseSlug}-${counter++}`;
+    }
+
+    const created: EventCategoryItem = {
+      id,
+      label: trimmed,
+      bg: preset.bg,
+      text: preset.text,
+      border: preset.border,
+      dot: preset.dot,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      eventCategories: [...prev.eventCategories, created],
+    }));
+
+    return created;
+  };
+
+  const getCategoryMeta = (categoryId: string): EventCategoryMeta => {
+    return (
+      state.eventCategories.find((c) => c.id === categoryId) ?? {
+        ...FALLBACK_CATEGORY_META,
+        label: categoryId || FALLBACK_CATEGORY_META.label,
+      }
+    );
+  };
+
+  const saveSignUpForm: PTAContextValue['saveSignUpForm'] = async (formData) => {
+    if (backendMode === 'api') {
+      try {
+        const saved = await ptaApi.saveForm(formData);
+        setState((prev) => {
+          const exists = prev.signUpForms.some((f) => f.id === saved.id);
+          return {
+            ...prev,
+            signUpForms: exists
+              ? prev.signUpForms.map((f) => (f.id === saved.id ? saved : f))
+              : [...prev.signUpForms, saved],
+          };
+        });
+        return saved;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    const existingById = formData.id
+      ? state.signUpForms.find((f) => f.id === formData.id)
+      : undefined;
     const existingByEvent = state.signUpForms.find((f) => f.eventId === formData.eventId);
     const target = existingById ?? existingByEvent;
 
@@ -146,7 +376,14 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
-  const deleteSignUpForm: PTAContextValue['deleteSignUpForm'] = (id) => {
+  const deleteSignUpForm: PTAContextValue['deleteSignUpForm'] = async (id) => {
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteForm(id);
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
     setState((prev) => ({
       ...prev,
       signUpForms: prev.signUpForms.filter((f) => f.id !== id),
@@ -157,7 +394,16 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
   const getFormByEventId = (eventId: string) =>
     state.signUpForms.find((f) => f.eventId === eventId);
 
-  const addSubmission: PTAContextValue['addSubmission'] = (subData) => {
+  const addSubmission: PTAContextValue['addSubmission'] = async (subData) => {
+    if (backendMode === 'api') {
+      const created = await ptaApi.submitSignUp(subData);
+      setState((prev) => ({
+        ...prev,
+        submissions: [created, ...prev.submissions],
+      }));
+      return created;
+    }
+
     const created: SignUpSubmission = {
       ...subData,
       id: generateId('sub'),
@@ -170,23 +416,62 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
-  const deleteSubmission: PTAContextValue['deleteSubmission'] = (id) => {
+  const deleteSubmission: PTAContextValue['deleteSubmission'] = async (id) => {
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteSubmission(id);
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
     setState((prev) => ({
       ...prev,
       submissions: prev.submissions.filter((s) => s.id !== id),
     }));
   };
 
-  const addTransaction: PTAContextValue['addTransaction'] = (txnData) => {
+  const addTransaction: PTAContextValue['addTransaction'] = async (txnData) => {
+    if (backendMode === 'api') {
+      try {
+        const created = await ptaApi.createTransaction(txnData);
+        setState((prev) => ({
+          ...prev,
+          transactions: [created, ...prev.transactions].sort((a, b) =>
+            b.date.localeCompare(a.date)
+          ),
+        }));
+        return created;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
     const created: FinanceTransaction = { ...txnData, id: generateId('txn') };
     setState((prev) => ({
       ...prev,
-      transactions: [created, ...prev.transactions].sort((a, b) => b.date.localeCompare(a.date)),
+      transactions: [created, ...prev.transactions].sort((a, b) =>
+        b.date.localeCompare(a.date)
+      ),
     }));
     return created;
   };
 
-  const updateTransaction: PTAContextValue['updateTransaction'] = (id, updates) => {
+  const updateTransaction: PTAContextValue['updateTransaction'] = async (id, updates) => {
+    if (backendMode === 'api') {
+      try {
+        const updated = await ptaApi.updateTransaction(id, updates);
+        setState((prev) => ({
+          ...prev,
+          transactions: prev.transactions
+            .map((t) => (t.id === id ? updated : t))
+            .sort((a, b) => b.date.localeCompare(a.date)),
+        }));
+        return;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
     setState((prev) => ({
       ...prev,
       transactions: prev.transactions
@@ -195,14 +480,36 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const deleteTransaction: PTAContextValue['deleteTransaction'] = (id) => {
+  const deleteTransaction: PTAContextValue['deleteTransaction'] = async (id) => {
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteTransaction(id);
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
     setState((prev) => ({
       ...prev,
       transactions: prev.transactions.filter((t) => t.id !== id),
     }));
   };
 
-  const updateFinanceSettings: PTAContextValue['updateFinanceSettings'] = (updates) => {
+  const updateFinanceSettings: PTAContextValue['updateFinanceSettings'] = async (
+    updates
+  ) => {
+    if (backendMode === 'api') {
+      try {
+        const saved = await ptaApi.updateFinanceSettings(updates);
+        setState((prev) => ({
+          ...prev,
+          financeSettings: saved,
+        }));
+        return;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
     setState((prev) => ({
       ...prev,
       financeSettings: {
@@ -224,9 +531,18 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     <PTAContext.Provider
       value={{
         ...state,
+        backendMode,
+        isLoading,
+        isAdminAuthenticated,
+        isDevEnvironment,
+        loginAdmin,
+        logoutAdmin,
+        refreshData,
         addEvent,
         updateEvent,
         deleteEvent,
+        addEventCategory,
+        getCategoryMeta,
         saveSignUpForm,
         deleteSignUpForm,
         getFormByEventId,

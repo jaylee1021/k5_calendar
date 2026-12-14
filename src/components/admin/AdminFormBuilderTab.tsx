@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { usePTA } from '../../context/PTAContext';
 import type { FormField, FormFieldType, VolunteerSlot } from '../../types';
-import { downloadCSV, formatDateLong, generateId } from '../../utils/format';
+import { downloadCSV, formatEventDateRange, generateId } from '../../utils/format';
 
 interface AdminFormBuilderTabProps {
   preselectedEventId?: string | null;
@@ -81,7 +81,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
     } else if (selectedEvent) {
       setTitle(`${selectedEvent.title} Sign-Up`);
       setDescription(
-        `Sign up to volunteer or RSVP for ${selectedEvent.title}. Thank you for supporting Oakridge K–5 students!`
+        `Sign up to volunteer or RSVP for ${selectedEvent.title}. Thank you for supporting TCPC K5 students!`
       );
       setIsOpen(true);
       setDeadline(selectedEvent.date);
@@ -145,7 +145,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
     setFields([
       {
         id: generateId('fld'),
-        label: 'Number of K–5 students attending',
+        label: 'Number of K5 students attending',
         type: 'number',
         required: true,
         placeholder: '1',
@@ -217,7 +217,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
     });
   };
 
-  const handleSaveForm = (e: React.FormEvent) => {
+  const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEventId || !title.trim()) return;
 
@@ -236,33 +236,37 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
             : undefined,
       }));
 
-    saveSignUpForm({
-      id: existingForm?.id,
-      eventId: selectedEventId,
-      title: title.trim(),
-      description: description.trim(),
-      isOpen,
-      deadline: deadline || undefined,
-      slots: cleanSlots,
-      fields: cleanFields,
-    });
+    try {
+      await saveSignUpForm({
+        id: existingForm?.id,
+        eventId: selectedEventId,
+        title: title.trim(),
+        description: description.trim(),
+        isOpen,
+        deadline: deadline || undefined,
+        slots: cleanSlots,
+        fields: cleanFields,
+      });
 
-    setSavedBanner(
-      existingForm
-        ? `Saved changes to "${title.trim()}". Parents can view it immediately on the Event Sign-Up page.`
-        : `Published "${title.trim()}"! It is now live on the Event Calendar and Event Sign-Up page.`
-    );
-    setTimeout(() => setSavedBanner(null), 5000);
+      setSavedBanner(
+        existingForm
+          ? `Saved changes to "${title.trim()}". Parents can view it immediately on the Event Sign-Up page.`
+          : `Published "${title.trim()}"! It is now live on the Event Calendar and Event Sign-Up page.`
+      );
+      setTimeout(() => setSavedBanner(null), 5000);
+    } catch (err) {
+      setSavedBanner(err instanceof Error ? err.message : 'Unable to save form.');
+    }
   };
 
-  const handleDeleteForm = () => {
+  const handleDeleteForm = async () => {
     if (!existingForm) return;
     if (
       window.confirm(
         `Delete the sign-up form "${existingForm.title}" and all ${eventSubmissions.length} submitted responses?`
       )
     ) {
-      deleteSignUpForm(existingForm.id);
+      await deleteSignUpForm(existingForm.id);
       setSavedBanner('Sign-up form removed.');
     }
   };
@@ -327,7 +331,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
               const hasForm = signUpForms.some((f) => f.eventId === evt.id);
               return (
                 <option key={evt.id} value={evt.id}>
-                  {formatDateLong(evt.date)} — {evt.title} {hasForm ? '(Form Active ✓)' : '(No Form Yet)'}
+                  {formatEventDateRange(evt)} — {evt.title} {hasForm ? '(Form Active ✓)' : '(No Form Yet)'}
                 </option>
               );
             })}
@@ -842,3 +846,4 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
     </div>
   );
 }
+
