@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { PTAProvider, usePTA } from './context/PTAContext';
 import { Navbar } from './components/Navbar';
 import { CalendarView } from './components/CalendarView';
@@ -7,38 +7,130 @@ import { FinanceView } from './components/FinanceView';
 import { AdminPortal, type AdminTab } from './components/admin/AdminPortal';
 import type { NavSection } from './types';
 
+interface RouteState {
+  section: NavSection;
+  signUpEventId: string | null;
+  adminTab: AdminTab;
+  adminFormEventId: string | null;
+}
+
+function parseRouteFromLocation(): RouteState {
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(window.location.search);
+  const eventParam = params.get('event');
+
+  if (pathname === '/signups') {
+    return {
+      section: 'signups',
+      signUpEventId: eventParam,
+      adminTab: 'events',
+      adminFormEventId: null,
+    };
+  }
+
+  if (pathname === '/finance') {
+    return {
+      section: 'finance',
+      signUpEventId: null,
+      adminTab: 'events',
+      adminFormEventId: null,
+    };
+  }
+
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    const sub = pathname.slice('/admin/'.length);
+    const adminTab: AdminTab =
+      sub === 'forms' || sub === 'finance' || sub === 'events' ? sub : 'events';
+    return {
+      section: 'admin',
+      signUpEventId: null,
+      adminTab,
+      adminFormEventId: adminTab === 'forms' ? eventParam : null,
+    };
+  }
+
+  return {
+    section: 'calendar',
+    signUpEventId: null,
+    adminTab: 'events',
+    adminFormEventId: null,
+  };
+}
+
+function buildUrlFromRoute(route: RouteState): string {
+  if (route.section === 'signups') {
+    return route.signUpEventId
+      ? `/signups?event=${encodeURIComponent(route.signUpEventId)}`
+      : '/signups';
+  }
+  if (route.section === 'finance') {
+    return '/finance';
+  }
+  if (route.section === 'admin') {
+    const base = `/admin/${route.adminTab}`;
+    return route.adminTab === 'forms' && route.adminFormEventId
+      ? `${base}?event=${encodeURIComponent(route.adminFormEventId)}`
+      : base;
+  }
+  return '/';
+}
+
 function PTAAppShell() {
   const { backendMode } = usePTA();
-  const [activeSection, setActiveSection] = useState<NavSection>('calendar');
-  const [signUpTargetEventId, setSignUpTargetEventId] = useState<string | null>(null);
-  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('events');
-  const [adminFormEventId, setAdminFormEventId] = useState<string | null>(null);
+  const [route, setRoute] = useState<RouteState>(() => parseRouteFromLocation());
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setRoute(parseRouteFromLocation());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigate = useCallback((next: RouteState) => {
+    const nextUrl = buildUrlFromRoute(next);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.pushState(null, '', nextUrl);
+    }
+    setRoute(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleNavigateSection = (section: NavSection) => {
+    navigate({
+      section,
+      signUpEventId: null,
+      adminTab: section === 'admin' ? route.adminTab : 'events',
+      adminFormEventId: null,
+    });
+  };
 
   const handleOpenSignUpForEvent = (eventId: string) => {
-    setSignUpTargetEventId(eventId);
-    setActiveSection('signups');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigate({
+      section: 'signups',
+      signUpEventId: eventId,
+      adminTab: 'events',
+      adminFormEventId: null,
+    });
   };
 
   const handleGoToAdmin = (tab: AdminTab, formEventId: string | null = null) => {
-    setAdminInitialTab(tab);
-    setAdminFormEventId(formEventId);
-    setActiveSection('admin');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigate({
+      section: 'admin',
+      signUpEventId: null,
+      adminTab: tab,
+      adminFormEventId: formEventId,
+    });
   };
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAF8F4] text-slate-800">
-      <Navbar
-        activeSection={activeSection}
-        onNavigate={(section) => {
-          setActiveSection(section);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+      <Navbar activeSection={route.section} onNavigate={handleNavigateSection} />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
-        {activeSection === 'calendar' && (
+        {route.section === 'calendar' && (
           <CalendarView
             onOpenSignUp={handleOpenSignUpForEvent}
             onGoToAdminEvents={() => handleGoToAdmin('events')}
@@ -46,21 +138,22 @@ function PTAAppShell() {
           />
         )}
 
-        {activeSection === 'signups' && (
+        {route.section === 'signups' && (
           <SignUpView
-            initialEventId={signUpTargetEventId}
+            initialEventId={route.signUpEventId}
             onGoToAdminFormBuilder={() => handleGoToAdmin('forms')}
           />
         )}
 
-        {activeSection === 'finance' && (
+        {route.section === 'finance' && (
           <FinanceView onGoToAdminFinance={() => handleGoToAdmin('finance')} />
         )}
 
-        {activeSection === 'admin' && (
+        {route.section === 'admin' && (
           <AdminPortal
-            initialTab={adminInitialTab}
-            initialFormEventId={adminFormEventId}
+            initialTab={route.adminTab}
+            initialFormEventId={route.adminFormEventId}
+            onTabChange={(tab, eventId) => handleGoToAdmin(tab, eventId ?? null)}
           />
         )}
       </main>
@@ -83,21 +176,21 @@ function PTAAppShell() {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => setActiveSection('calendar')}
+              onClick={() => handleNavigateSection('calendar')}
               className="hover:text-brand-700"
             >
               Calendar
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('signups')}
+              onClick={() => handleNavigateSection('signups')}
               className="hover:text-brand-700"
             >
               Sign-Ups
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('finance')}
+              onClick={() => handleNavigateSection('finance')}
               className="hover:text-brand-700"
             >
               Finances
@@ -123,4 +216,3 @@ export default function App() {
     </PTAProvider>
   );
 }
-

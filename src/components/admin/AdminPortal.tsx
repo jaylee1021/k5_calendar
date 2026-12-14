@@ -21,11 +21,13 @@ export type AdminTab = 'events' | 'forms' | 'finance';
 interface AdminPortalProps {
   initialTab?: AdminTab;
   initialFormEventId?: string | null;
+  onTabChange?: (tab: AdminTab, formEventId?: string | null) => void;
 }
 
 export function AdminPortal({
   initialTab = 'events',
   initialFormEventId = null,
+  onTabChange,
 }: AdminPortalProps) {
   const {
     events,
@@ -149,9 +151,14 @@ export function AdminPortal({
     );
   }
 
+  const handleSelectTab = (tab: AdminTab, eventId: string | null = null) => {
+    setActiveTab(tab);
+    if (eventId !== null) setFormTargetEventId(eventId);
+    onTabChange?.(tab, eventId);
+  };
+
   const handleOpenFormBuilderForEvent = (eventId: string) => {
-    setFormTargetEventId(eventId);
-    setActiveTab('forms');
+    handleSelectTab('forms', eventId);
   };
 
   const handleReset = () => {
@@ -235,7 +242,7 @@ export function AdminPortal({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleSelectTab(tab.id)}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                   isActive
                     ? 'bg-gold-400 text-brand-900 shadow-sm'
