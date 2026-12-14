@@ -1,0 +1,204 @@
+import {
+  ArrowRight,
+  Calendar as CalendarIcon,
+  ClipboardCheck,
+  Clock,
+  Download,
+  GraduationCap,
+  MapPin,
+  Settings,
+  User,
+  X,
+} from 'lucide-react';
+import { usePTA } from '../context/PTAContext';
+import { EVENT_CATEGORY_META, type PTAEvent } from '../types';
+import {
+  downloadICS,
+  formatDateLong,
+  formatGrades,
+  formatTime,
+} from '../utils/format';
+
+interface EventDetailModalProps {
+  event: PTAEvent | null;
+  onClose: () => void;
+  onOpenSignUp: (eventId: string) => void;
+  onCreateFormInAdmin: (eventId: string) => void;
+}
+
+export function EventDetailModal({
+  event,
+  onClose,
+  onOpenSignUp,
+  onCreateFormInAdmin,
+}: EventDetailModalProps) {
+  const { getFormByEventId, submissions } = usePTA();
+
+  if (!event) return null;
+
+  const meta = EVENT_CATEGORY_META[event.category];
+  const form = getFormByEventId(event.id);
+  const eventSubmissions = form
+    ? submissions.filter((s) => s.formId === form.id)
+    : [];
+  const totalCapacity = form
+    ? form.slots.reduce((acc, s) => acc + s.capacity, 0)
+    : 0;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="event-modal-title"
+    >
+      <div
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header banner */}
+        <div className="border-b border-[#EFEAE0] bg-[#FAF8F4] px-6 py-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                {meta.label}
+              </span>
+              <h2
+                id="event-modal-title"
+                className="font-display text-2xl font-bold text-slate-900"
+              >
+                {event.title}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-[#EFEAE0] hover:text-slate-700"
+              aria-label="Close modal"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="space-y-5 px-6 py-5">
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4 text-sm sm:grid-cols-2">
+            <div className="flex items-start gap-2.5 text-slate-700">
+              <CalendarIcon className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <div>
+                <div className="text-xs font-medium text-slate-500">Date</div>
+                <div className="font-semibold">{formatDateLong(event.date)}</div>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 text-slate-700">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <div>
+                <div className="text-xs font-medium text-slate-500">Time</div>
+                <div className="font-semibold">
+                  {formatTime(event.startTime)} – {formatTime(event.endTime)}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 text-slate-700">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <div>
+                <div className="text-xs font-medium text-slate-500">Location</div>
+                <div className="font-semibold">{event.location}</div>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 text-slate-700">
+              <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <div>
+                <div className="text-xs font-medium text-slate-500">Grades</div>
+                <div className="font-semibold">{formatGrades(event.grades)}</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              Event Details
+            </h3>
+            <p className="text-sm leading-relaxed text-slate-700">
+              {event.description}
+            </p>
+            <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+              <User className="h-3.5 w-3.5" />
+              <span>Organized by {event.organizer}</span>
+            </div>
+          </div>
+
+          {/* Sign-up CTA Box */}
+          {form ? (
+            <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-bold text-teal-900">
+                    <ClipboardCheck className="h-4 w-4 text-teal-700" />
+                    {form.title}
+                  </div>
+                  <p className="mt-0.5 text-xs text-teal-800/80">
+                    {form.isOpen ? 'Sign-ups are open' : 'Sign-ups currently closed'}
+                    {totalCapacity > 0
+                      ? ` · ${eventSubmissions.length} of ${totalCapacity} spots filled`
+                      : ` · ${eventSubmissions.length} sign-up${eventSubmissions.length === 1 ? '' : 's'} received`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenSignUp(event.id);
+                  }}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800"
+                >
+                  Open Sign-Up
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] px-4 py-3 text-xs text-slate-600">
+              <span>No volunteer or RSVP sign-up form attached to this event yet.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onCreateFormInAdmin(event.id);
+                }}
+                className="inline-flex shrink-0 items-center gap-1 font-semibold text-teal-700 hover:text-teal-900"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                Create Form
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-[#EFEAE0] bg-[#FAF8F4] px-6 py-3.5">
+          <button
+            type="button"
+            onClick={() => downloadICS(event)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F4F0E8]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Add to Calendar (.ics)
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg px-4 py-1.5 text-xs font-semibold text-slate-600 hover:bg-[#EFEAE0]"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

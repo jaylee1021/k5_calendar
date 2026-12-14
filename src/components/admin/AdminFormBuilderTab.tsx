@@ -1,0 +1,844 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  ClipboardCheck,
+  Download,
+  Eye,
+  Plus,
+  Sparkles,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { usePTA } from '../../context/PTAContext';
+import type { FormField, FormFieldType, VolunteerSlot } from '../../types';
+import { downloadCSV, formatDateLong, generateId } from '../../utils/format';
+
+interface AdminFormBuilderTabProps {
+  preselectedEventId?: string | null;
+}
+
+const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
+  { value: 'text', label: 'Short Text' },
+  { value: 'email', label: 'Email' },
+  { value: 'phone', label: 'Phone Number' },
+  { value: 'number', label: 'Number' },
+  { value: 'select', label: 'Dropdown Select' },
+  { value: 'checkbox', label: 'Checkbox (Yes/No)' },
+  { value: 'textarea', label: 'Long Notes / Paragraph' },
+];
+
+export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabProps) {
+  const {
+    events,
+    signUpForms,
+    submissions,
+    saveSignUpForm,
+    deleteSignUpForm,
+    deleteSubmission,
+  } = usePTA();
+
+  const [selectedEventId, setSelectedEventId] = useState<string>(() => {
+    if (preselectedEventId && events.some((e) => e.id === preselectedEventId)) {
+      return preselectedEventId;
+    }
+    return events[0]?.id ?? '';
+  });
+
+  useEffect(() => {
+    if (preselectedEventId && events.some((e) => e.id === preselectedEventId)) {
+      setSelectedEventId(preselectedEventId);
+    }
+  }, [preselectedEventId, events]);
+
+  const selectedEvent = events.find((e) => e.id === selectedEventId) ?? null;
+  const existingForm = signUpForms.find((f) => f.eventId === selectedEventId) ?? null;
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [isOpen, setIsOpen] = useState(true);
+  const [deadline, setDeadline] = useState('');
+  const [slots, setSlots] = useState<VolunteerSlot[]>([]);
+  const [fields, setFields] = useState<FormField[]>([]);
+  const [showPreview, setShowPreview] = useState(false);
+  const [savedBanner, setSavedBanner] = useState<string | null>(null);
+
+  // Sync editor state when switching events
+  useEffect(() => {
+    if (existingForm) {
+      setTitle(existingForm.title);
+      setDescription(existingForm.description);
+      setIsOpen(existingForm.isOpen);
+      setDeadline(existingForm.deadline ?? '');
+      setSlots(existingForm.slots.map((s) => ({ ...s })));
+      setFields(
+        existingForm.fields.map((f) => ({
+          ...f,
+          options: f.options ? [...f.options] : undefined,
+        }))
+      );
+    } else if (selectedEvent) {
+      setTitle(`${selectedEvent.title} Sign-Up`);
+      setDescription(
+        `Sign up to volunteer or RSVP for ${selectedEvent.title}. Thank you for supporting Oakridge K–5 students!`
+      );
+      setIsOpen(true);
+      setDeadline(selectedEvent.date);
+      setSlots([]);
+      setFields([
+        {
+          id: generateId('fld'),
+          label: "Your Student's Grade",
+          type: 'select',
+          required: true,
+          options: ['Kindergarten', '1st Grade', '2nd Grade', '3rd Grade', '4th Grade', '5th Grade'],
+        },
+      ]);
+    }
+    setSavedBanner(null);
+  }, [selectedEventId, existingForm?.id]);
+
+  const eventSubmissions = useMemo(() => {
+    if (!existingForm) return [];
+    return submissions.filter((s) => s.formId === existingForm.id);
+  }, [submissions, existingForm]);
+
+  const applyVolunteerTemplate = () => {
+    if (!selectedEvent) return;
+    setTitle(`${selectedEvent.title} — Volunteer Sign-Up`);
+    setSlots([
+      { id: generateId('slot'), label: 'Event Setup Crew', timeRange: '30 mins before start', capacity: 4 },
+      { id: generateId('slot'), label: 'Welcome & Activity Table', timeRange: 'During event', capacity: 6 },
+      { id: generateId('slot'), label: 'Cleanup Crew', timeRange: '30 mins after end', capacity: 4 },
+    ]);
+    setFields([
+      {
+        id: generateId('fld'),
+        label: "Student's Grade",
+        type: 'select',
+        required: true,
+        options: ['Kindergarten', '1st Grade', '2nd Grade', '3rd Grade', '4th Grade', '5th Grade'],
+      },
+      {
+        id: generateId('fld'),
+        label: 'Mobile Phone (day-of contact)',
+        type: 'phone',
+        required: true,
+        placeholder: '(555) 123-4567',
+      },
+      {
+        id: generateId('fld'),
+        label: 'I have current school volunteer clearance',
+        type: 'checkbox',
+        required: false,
+      },
+    ]);
+  };
+
+  const applyRsvpTemplate = () => {
+    if (!selectedEvent) return;
+    setTitle(`${selectedEvent.title} — Family RSVP`);
+    setSlots([
+      { id: generateId('slot'), label: 'Family Attending', timeRange: 'General Admission', capacity: 80 },
+    ]);
+    setFields([
+      {
+        id: generateId('fld'),
+        label: 'Number of K–5 students attending',
+        type: 'number',
+        required: true,
+        placeholder: '1',
+      },
+      {
+        id: generateId('fld'),
+        label: 'Total family members attending',
+        type: 'number',
+        required: true,
+        placeholder: '3',
+      },
+      {
+        id: generateId('fld'),
+        label: 'Dietary restrictions or questions',
+        type: 'textarea',
+        required: false,
+        placeholder: 'Optional notes...',
+      },
+    ]);
+  };
+
+  // Slot operations
+  const addSlot = () => {
+    setSlots((prev) => [
+      ...prev,
+      { id: generateId('slot'), label: '', timeRange: '', capacity: 4 },
+    ]);
+  };
+
+  const updateSlot = (id: string, patch: Partial<VolunteerSlot>) => {
+    setSlots((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  };
+
+  const removeSlot = (id: string) => {
+    setSlots((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  // Field operations
+  const addField = () => {
+    setFields((prev) => [
+      ...prev,
+      {
+        id: generateId('fld'),
+        label: '',
+        type: 'text',
+        required: false,
+        placeholder: '',
+      },
+    ]);
+  };
+
+  const updateField = (id: string, patch: Partial<FormField>) => {
+    setFields((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  };
+
+  const removeField = (id: string) => {
+    setFields((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const moveField = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= fields.length) return;
+    setFields((prev) => {
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[target];
+      next[target] = temp;
+      return next;
+    });
+  };
+
+  const handleSaveForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEventId || !title.trim()) return;
+
+    const cleanSlots = slots
+      .filter((s) => s.label.trim() !== '')
+      .map((s) => ({ ...s, label: s.label.trim(), capacity: Math.max(1, Number(s.capacity) || 1) }));
+
+    const cleanFields = fields
+      .filter((f) => f.label.trim() !== '')
+      .map((f) => ({
+        ...f,
+        label: f.label.trim(),
+        options:
+          f.type === 'select'
+            ? (f.options ?? []).map((o) => o.trim()).filter(Boolean)
+            : undefined,
+      }));
+
+    saveSignUpForm({
+      id: existingForm?.id,
+      eventId: selectedEventId,
+      title: title.trim(),
+      description: description.trim(),
+      isOpen,
+      deadline: deadline || undefined,
+      slots: cleanSlots,
+      fields: cleanFields,
+    });
+
+    setSavedBanner(
+      existingForm
+        ? `Saved changes to "${title.trim()}". Parents can view it immediately on the Event Sign-Up page.`
+        : `Published "${title.trim()}"! It is now live on the Event Calendar and Event Sign-Up page.`
+    );
+    setTimeout(() => setSavedBanner(null), 5000);
+  };
+
+  const handleDeleteForm = () => {
+    if (!existingForm) return;
+    if (
+      window.confirm(
+        `Delete the sign-up form "${existingForm.title}" and all ${eventSubmissions.length} submitted responses?`
+      )
+    ) {
+      deleteSignUpForm(existingForm.id);
+      setSavedBanner('Sign-up form removed.');
+    }
+  };
+
+  const handleExportSubmissions = () => {
+    if (!existingForm || !selectedEvent) return;
+    const headers = [
+      'Submitted At',
+      'Name',
+      'Email',
+      'Selected Slot',
+      ...existingForm.fields.map((f) => f.label),
+    ];
+    const rows = eventSubmissions.map((sub) => {
+      const slotLabel = existingForm.slots.find((s) => s.id === sub.slotId)?.label ?? '';
+      return [
+        new Date(sub.submittedAt).toLocaleString(),
+        sub.respondentName,
+        sub.respondentEmail,
+        slotLabel,
+        ...existingForm.fields.map((f) => {
+          const val = sub.responses[f.id];
+          if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+          return String(val ?? '');
+        }),
+      ];
+    });
+    downloadCSV(
+      `${selectedEvent.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-signups.csv`,
+      headers,
+      rows
+    );
+  };
+
+  if (events.length === 0) {
+    return (
+      <div className="rounded-2xl border border-[#E7E2D8] bg-white p-10 text-center">
+        <p className="font-display text-lg font-bold text-slate-900">
+          Add a calendar event first
+        </p>
+        <p className="mt-1 text-sm text-slate-500">
+          Once an event exists on the calendar, you can attach a custom sign-up form here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Event Selector Bar */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs lg:flex-row lg:items-center">
+        <div className="flex-1">
+          <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+            Select Any Calendar Event to Configure Sign-Up Form
+          </label>
+          <select
+            value={selectedEventId}
+            onChange={(e) => setSelectedEventId(e.target.value)}
+            className="w-full max-w-xl rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-teal-600"
+          >
+            {events.map((evt) => {
+              const hasForm = signUpForms.some((f) => f.eventId === evt.id);
+              return (
+                <option key={evt.id} value={evt.id}>
+                  {formatDateLong(evt.date)} — {evt.title} {hasForm ? '(Form Active ✓)' : '(No Form Yet)'}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={applyVolunteerTemplate}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+            Volunteer Preset
+          </button>
+          <button
+            type="button"
+            onClick={applyRsvpTemplate}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-teal-600" />
+            Family RSVP Preset
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPreview((p) => !p)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              showPreview
+                ? 'bg-slate-900 text-white'
+                : 'border border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#FAF8F4]'
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            {showPreview ? 'Hide Preview' : 'Live Preview'}
+          </button>
+        </div>
+      </div>
+
+      {savedBanner && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+          {savedBanner}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Form Builder Editor */}
+        <form
+          onSubmit={handleSaveForm}
+          className={`space-y-6 ${showPreview ? 'lg:col-span-7' : 'lg:col-span-12'}`}
+        >
+          {/* General Settings */}
+          <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-slate-900">
+                1. Form Basics
+              </h3>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={isOpen}
+                  onChange={(e) => setIsOpen(e.target.checked)}
+                  className="h-4 w-4 accent-teal-700"
+                />
+                Accepting Sign-Ups (Open)
+              </label>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Form Title <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g., Movie Night Volunteer Sign-Up"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Sign-Up Deadline
+                </label>
+                <input
+                  type="date"
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Instructions for Families
+              </label>
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Explain what volunteers or attendees should expect..."
+                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+              />
+            </div>
+          </div>
+
+          {/* Volunteer Slots / Shifts */}
+          <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  2. Volunteer Shifts / RSVP Slots (Optional)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Add capped time slots or donation spots so parents see live remaining openings.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addSlot}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-teal-700 ring-1 ring-teal-200 hover:bg-teal-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Slot
+              </button>
+            </div>
+
+            {slots.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] p-4 text-center text-xs text-slate-500">
+                No shifts configured. Families will fill out the custom questions directly without picking a slot.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-2.5">
+                {slots.map((slot) => (
+                  <div
+                    key={slot.id}
+                    className="grid grid-cols-1 items-center gap-2 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3 sm:grid-cols-12"
+                  >
+                    <input
+                      type="text"
+                      value={slot.label}
+                      onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
+                      placeholder="Slot name (e.g., Check-In Table)"
+                      className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-5"
+                    />
+                    <input
+                      type="text"
+                      value={slot.timeRange ?? ''}
+                      onChange={(e) => updateSlot(slot.id, { timeRange: e.target.value })}
+                      placeholder="Time (e.g., 5:30 PM – 6:30 PM)"
+                      className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-4"
+                    />
+                    <div className="flex items-center gap-1.5 sm:col-span-2">
+                      <span className="text-[11px] font-semibold text-slate-500">Spots:</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={500}
+                        value={slot.capacity}
+                        onChange={(e) =>
+                          updateSlot(slot.id, { capacity: Number(e.target.value) || 1 })
+                        }
+                        className="w-full rounded-lg border border-[#D6CFC2] bg-white px-2 py-1.5 text-xs font-bold"
+                      />
+                    </div>
+                    <div className="flex justify-end sm:col-span-1">
+                      <button
+                        type="button"
+                        onClick={() => removeSlot(slot.id)}
+                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                        title="Remove slot"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Custom Questions */}
+          <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  3. Custom Questions
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Parent Name and Email are always collected automatically. Add any extra questions below.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addField}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-teal-700 ring-1 ring-teal-200 hover:bg-teal-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Question
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {fields.map((field, idx) => (
+                <div
+                  key={field.id}
+                  className="space-y-2.5 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3.5"
+                >
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                    <input
+                      type="text"
+                      value={field.label}
+                      onChange={(e) => updateField(field.id, { label: e.target.value })}
+                      placeholder="Question label (e.g., T-Shirt Size or Student Grade)"
+                      className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold sm:col-span-6"
+                    />
+                    <select
+                      value={field.type}
+                      onChange={(e) =>
+                        updateField(field.id, {
+                          type: e.target.value as FormFieldType,
+                          options:
+                            e.target.value === 'select' && !field.options?.length
+                              ? ['Option 1', 'Option 2']
+                              : field.options,
+                        })
+                      }
+                      className="rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 text-xs sm:col-span-3"
+                    >
+                      {FIELD_TYPES.map((ft) => (
+                        <option key={ft.value} value={ft.value}>
+                          {ft.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex items-center justify-between gap-2 sm:col-span-3">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={field.required}
+                          onChange={(e) => updateField(field.id, { required: e.target.checked })}
+                          className="accent-teal-700"
+                        />
+                        Required
+                      </label>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => moveField(idx, -1)}
+                          disabled={idx === 0}
+                          className="rounded p-1 text-slate-500 hover:bg-[#EFEAE0] disabled:opacity-30"
+                          title="Move up"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveField(idx, 1)}
+                          disabled={idx === fields.length - 1}
+                          className="rounded p-1 text-slate-500 hover:bg-[#EFEAE0] disabled:opacity-30"
+                          title="Move down"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeField(field.id)}
+                          className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                          title="Remove question"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {field.type === 'select' ? (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                        Dropdown Options (comma-separated)
+                      </label>
+                      <input
+                        type="text"
+                        value={(field.options ?? []).join(', ')}
+                        onChange={(e) =>
+                          updateField(field.id, {
+                            options: e.target.value.split(',').map((s) => s.trimStart()),
+                          })
+                        }
+                        placeholder="Kindergarten, 1st Grade, 2nd Grade..."
+                        className="w-full rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                  ) : field.type !== 'checkbox' ? (
+                    <input
+                      type="text"
+                      value={field.placeholder ?? ''}
+                      onChange={(e) => updateField(field.id, { placeholder: e.target.value })}
+                      placeholder="Optional placeholder helper text..."
+                      className="w-full rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs text-slate-600"
+                    />
+                  ) : null}
+                </div>
+              ))}
+              {fields.length === 0 && (
+                <p className="text-center text-xs text-slate-400">
+                  No extra questions yet. Click "Add Question" above if needed.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Save Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E2D8] bg-[#FAF8F4] px-6 py-4">
+            {existingForm ? (
+              <button
+                type="button"
+                onClick={handleDeleteForm}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete Form
+              </button>
+            ) : (
+              <span className="text-xs text-slate-500">
+                Publishing makes this form live on the Event Sign-Up page.
+              </span>
+            )}
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
+            >
+              <ClipboardCheck className="h-4 w-4" />
+              {existingForm ? 'Save Sign-Up Form' : 'Publish Sign-Up Form'}
+            </button>
+          </div>
+        </form>
+
+        {/* Optional Live Preview Panel */}
+        {showPreview && (
+          <div className="lg:col-span-5">
+            <div className="sticky top-24 rounded-2xl border-2 border-dashed border-teal-300 bg-white p-5 shadow-xs">
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-800">
+                <Eye className="h-3 w-3" />
+                Parent View Preview
+              </div>
+              <h4 className="font-display text-xl font-bold text-slate-900">
+                {title || 'Untitled Sign-Up Form'}
+              </h4>
+              <p className="mt-1 text-xs text-slate-600">{description}</p>
+
+              {slots.filter((s) => s.label.trim()).length > 0 && (
+                <div className="mt-4 space-y-2">
+                  <div className="text-xs font-bold text-slate-700">Available Slots</div>
+                  {slots
+                    .filter((s) => s.label.trim())
+                    .map((s) => (
+                      <div
+                        key={s.id}
+                        className="flex items-center justify-between rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-800">{s.label}</div>
+                          {s.timeRange && (
+                            <div className="text-[11px] text-slate-500">{s.timeRange}</div>
+                          )}
+                        </div>
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                          {s.capacity} spots
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              <div className="mt-4 space-y-3 border-t border-[#EFEAE0] pt-4 text-xs">
+                <div>
+                  <div className="mb-1 font-semibold text-slate-700">Parent / Guardian Name *</div>
+                  <div className="rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-slate-400">
+                    Alex Rivera
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 font-semibold text-slate-700">Email Address *</div>
+                  <div className="rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-slate-400">
+                    alex@example.com
+                  </div>
+                </div>
+                {fields
+                  .filter((f) => f.label.trim())
+                  .map((f) => (
+                    <div key={f.id}>
+                      {f.type === 'checkbox' ? (
+                        <div className="flex items-center gap-2 rounded-lg border border-[#EFEAE0] bg-[#FAF8F4] p-2.5 text-slate-700">
+                          <span className="h-3.5 w-3.5 rounded border border-slate-400 bg-white" />
+                          <span>
+                            {f.label} {f.required && '*'}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="mb-1 font-semibold text-slate-700">
+                            {f.label} {f.required && '*'}
+                          </div>
+                          <div className="rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-slate-400">
+                            {f.type === 'select'
+                              ? `Dropdown: ${(f.options ?? []).join(' / ')}`
+                              : f.placeholder || `${f.type} input`}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Submissions Roster for Selected Event */}
+      {existingForm && (
+        <div className="overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEAE0] bg-[#FAF8F4] px-6 py-4">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-teal-700" />
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Submitted Sign-Ups ({eventSubmissions.length})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Admin view with contact emails and custom question answers.
+                </p>
+              </div>
+            </div>
+            {eventSubmissions.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportSubmissions}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#F4F0E8]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export Roster CSV
+              </button>
+            )}
+          </div>
+
+          {eventSubmissions.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">
+              No submissions received for this form yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#EFEAE0] bg-[#FCFBF8] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="px-5 py-3">Volunteer / Family</th>
+                    {existingForm.slots.length > 0 && <th className="px-5 py-3">Shift / Slot</th>}
+                    {existingForm.fields.map((f) => (
+                      <th key={f.id} className="px-5 py-3">
+                        {f.label}
+                      </th>
+                    ))}
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFEAE0]">
+                  {eventSubmissions.map((sub) => {
+                    const slot = existingForm.slots.find((s) => s.id === sub.slotId);
+                    return (
+                      <tr key={sub.id} className="hover:bg-[#FCFBF8]">
+                        <td className="px-5 py-3">
+                          <div className="font-bold text-slate-900">{sub.respondentName}</div>
+                          <div className="text-slate-500">{sub.respondentEmail}</div>
+                        </td>
+                        {existingForm.slots.length > 0 && (
+                          <td className="px-5 py-3">
+                            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 font-semibold text-teal-800">
+                              {slot?.label ?? '—'}
+                            </span>
+                          </td>
+                        )}
+                        {existingForm.fields.map((f) => {
+                          const val = sub.responses[f.id];
+                          return (
+                            <td key={f.id} className="px-5 py-3 text-slate-700">
+                              {typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val || '—')}
+                            </td>
+                          );
+                        })}
+                        <td className="px-5 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteSubmission(sub.id)}
+                            className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                            title="Remove sign-up"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
