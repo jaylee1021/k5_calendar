@@ -1,0 +1,200 @@
+import {
+  DEFAULT_EVENT_CATEGORIES,
+  type EventCategoryItem,
+  type FinanceCategory,
+  type FinanceSettings,
+  type FinanceTransaction,
+  type FormField,
+  type GradeLevel,
+  type PaymentMethod,
+  type PTAEvent,
+  type SignUpForm,
+  type SignUpSubmission,
+  type VolunteerSlot,
+} from '../src/types';
+
+export interface EventRow {
+  id: string;
+  title: string;
+  date: string;
+  end_date: string | null;
+  all_day: number;
+  start_time: string;
+  end_time: string;
+  location: string;
+  category: string;
+  grades_json: string;
+  description: string;
+  organizer: string;
+}
+
+export interface CategoryRow {
+  id: string;
+  label: string;
+  bg: string;
+  text: string;
+  border: string;
+  dot: string;
+  sort_order: number;
+}
+
+export interface SignUpFormRow {
+  id: string;
+  event_id: string;
+  title: string;
+  description: string;
+  is_open: number;
+  deadline: string | null;
+  slots_json: string;
+  fields_json: string;
+  created_at: string;
+}
+
+export interface SubmissionRow {
+  id: string;
+  form_id: string;
+  event_id: string;
+  slot_id: string | null;
+  respondent_name: string;
+  respondent_email: string;
+  responses_json: string;
+  submitted_at: string;
+}
+
+export interface TransactionRow {
+  id: string;
+  date: string;
+  description: string;
+  type: 'income' | 'expense';
+  category: string;
+  amount: number;
+  event_id: string | null;
+  payment_method: string;
+  status: 'cleared' | 'pending';
+  notes: string | null;
+}
+
+export interface FinanceSettingsRow {
+  id: number;
+  fiscal_year: string;
+  starting_balance: number;
+  fundraising_goal: number;
+  fundraising_goal_label: string;
+  category_budgets_json: string;
+}
+
+function safeParse<T>(json: string, fallback: T): T {
+  try {
+    return JSON.parse(json) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function mapEventRow(row: EventRow): PTAEvent {
+  return {
+    id: row.id,
+    title: row.title,
+    date: row.date,
+    endDate: row.end_date ?? undefined,
+    allDay: Boolean(row.all_day),
+    startTime: row.start_time,
+    endTime: row.end_time,
+    location: row.location,
+    category: row.category,
+    grades: safeParse<GradeLevel[]>(row.grades_json, ['K', '1st', '2nd', '3rd', '4th', '5th']),
+    description: row.description,
+    organizer: row.organizer,
+  };
+}
+
+export function mapCategoryRow(row: CategoryRow): EventCategoryItem {
+  return {
+    id: row.id,
+    label: row.label,
+    bg: row.bg,
+    text: row.text,
+    border: row.border,
+    dot: row.dot,
+  };
+}
+
+export function mapFormRow(row: SignUpFormRow): SignUpForm {
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    title: row.title,
+    description: row.description,
+    isOpen: Boolean(row.is_open),
+    deadline: row.deadline ?? undefined,
+    slots: safeParse<VolunteerSlot[]>(row.slots_json, []),
+    fields: safeParse<FormField[]>(row.fields_json, []),
+    createdAt: row.created_at,
+  };
+}
+
+export function mapSubmissionRow(row: SubmissionRow, includePrivate: boolean): SignUpSubmission {
+  return {
+    id: row.id,
+    formId: row.form_id,
+    eventId: row.event_id,
+    slotId: row.slot_id ?? undefined,
+    respondentName: row.respondent_name,
+    respondentEmail: includePrivate ? row.respondent_email : '',
+    responses: includePrivate ? safeParse<Record<string, string | boolean>>(row.responses_json, {}) : {},
+    submittedAt: row.submitted_at,
+  };
+}
+
+export function mapTransactionRow(row: TransactionRow): FinanceTransaction {
+  return {
+    id: row.id,
+    date: row.date,
+    description: row.description,
+    type: row.type,
+    category: row.category as FinanceCategory,
+    amount: Number(row.amount),
+    eventId: row.event_id ?? undefined,
+    paymentMethod: row.payment_method as PaymentMethod,
+    status: row.status,
+    notes: row.notes ?? undefined,
+  };
+}
+
+export function mapFinanceSettingsRow(row: FinanceSettingsRow | null): FinanceSettings {
+  if (!row) {
+    return {
+      fiscalYear: '2026–2027 School Year',
+      startingBalance: 0,
+      fundraisingGoal: 20000,
+      fundraisingGoalLabel: 'Annual Fundraising Goal',
+      categoryBudgets: {},
+    };
+  }
+  return {
+    fiscalYear: row.fiscal_year,
+    startingBalance: Number(row.starting_balance),
+    fundraisingGoal: Number(row.fundraising_goal),
+    fundraisingGoalLabel: row.fundraising_goal_label,
+    categoryBudgets: safeParse<Partial<Record<FinanceCategory, number>>>(
+      row.category_budgets_json,
+      {}
+    ),
+  };
+}
+
+export function generateServerId(prefix: string): string {
+  const rand = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+  return `${prefix}-${rand}`;
+}
+
+export async function getAllCategories(db: D1Database): Promise<EventCategoryItem[]> {
+  const { results } = await db
+    .prepare('SELECT id, label, bg, text, border, dot, sort_order FROM event_categories ORDER BY sort_order ASC, label ASC')
+    .all<CategoryRow>();
+  if (!results || results.length === 0) {
+    return DEFAULT_EVENT_CATEGORIES;
+  }
+  return results.map(mapCategoryRow);
+}
+
