@@ -18,6 +18,7 @@ import {
   type PTAEvent,
 } from '../types';
 import {
+  formatDateLong,
   formatEventDateRange,
   formatEventTimeRange,
   formatEventTimeShort,
@@ -43,12 +44,14 @@ export function CalendarView({
   const { events, eventCategories, getCategoryMeta, signUpForms } = usePTA();
 
   const today = new Date();
+  const todayStr = toISODate(today);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
   const [viewMode, setViewMode] = useState<'month' | 'list'>('month');
   const [categoryFilter, setCategoryFilter] = useState<EventCategory | 'all'>('all');
   const [gradeFilter, setGradeFilter] = useState<GradeLevel | 'all'>('all');
   const [selectedEvent, setSelectedEvent] = useState<PTAEvent | null>(null);
+  const [selectedMobileDate, setSelectedMobileDate] = useState<string>(todayStr);
 
   const formEventIds = useMemo(
     () => new Set(signUpForms.filter((f) => f.isOpen).map((f) => f.eventId)),
@@ -129,8 +132,6 @@ export function CalendarView({
     return map;
   }, [filteredEvents]);
 
-  const todayStr = toISODate(today);
-
   const upcomingEvents = useMemo(() => {
     return filteredEvents
       .filter((e) => getEventEndDate(e) >= todayStr)
@@ -162,7 +163,10 @@ export function CalendarView({
   const handleJumpToday = () => {
     setViewYear(today.getFullYear());
     setViewMonth(today.getMonth());
+    setSelectedMobileDate(todayStr);
   };
+
+  const selectedMobileEvents = eventsByDate[selectedMobileDate] ?? [];
 
   return (
     <div className="space-y-6">
@@ -331,9 +335,10 @@ export function CalendarView({
                 {WEEKDAYS.map((day) => (
                   <div
                     key={day}
-                    className="py-2.5 text-center text-xs font-bold uppercase tracking-wider text-slate-500"
+                    className="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500 sm:py-2.5 sm:text-xs"
                   >
-                    {day}
+                    <span className="sm:hidden">{day.slice(0, 1)}</span>
+                    <span className="hidden sm:inline">{day}</span>
                   </div>
                 ))}
               </div>
@@ -343,15 +348,21 @@ export function CalendarView({
                 {calendarDays.map((cell) => {
                   const dayEvents = eventsByDate[cell.dateStr] ?? [];
                   const isToday = cell.dateStr === todayStr;
+                  const isMobileSelected = cell.dateStr === selectedMobileDate;
 
                   return (
                     <div
                       key={cell.dateStr}
-                      className={`min-h-[112px] p-2 transition ${
+                      onClick={() => setSelectedMobileDate(cell.dateStr)}
+                      className={`min-w-0 overflow-hidden min-h-[56px] p-1.5 transition sm:min-h-[112px] sm:p-2 ${
                         cell.isCurrentMonth ? 'bg-white' : 'bg-[#FAF8F4]/70 text-slate-400'
+                      } ${
+                        isMobileSelected
+                          ? 'bg-brand-50/50 ring-2 ring-inset ring-brand-600 sm:bg-white sm:ring-0'
+                          : ''
                       }`}
                     >
-                      <div className="mb-1.5 flex items-center justify-between">
+                      <div className="mb-1 flex items-center justify-center sm:mb-1.5 sm:justify-between">
                         <span
                           className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
                             isToday
@@ -365,7 +376,28 @@ export function CalendarView({
                         </span>
                       </div>
 
-                      <div className="space-y-1">
+                      {/* Mobile: compact category dots (tap day to view full event cards below) */}
+                      {dayEvents.length > 0 && (
+                        <div className="mt-1 flex flex-wrap items-center justify-center gap-1 sm:hidden">
+                          {dayEvents.slice(0, 3).map(({ event: evt }) => {
+                            const meta = getCategoryMeta(evt.category);
+                            return (
+                              <span
+                                key={`${evt.id}-${cell.dateStr}-dot`}
+                                className={`h-2 w-2 rounded-full ${meta.dot}`}
+                              />
+                            );
+                          })}
+                          {dayEvents.length > 3 && (
+                            <span className="text-[9px] font-bold leading-none text-slate-500">
+                              +{dayEvents.length - 3}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Tablet & Desktop: full event pills with safe truncation & wrapping */}
+                      <div className="hidden space-y-1 sm:block">
                         {dayEvents.map(({ event: evt, dayIndex, totalDays }) => {
                           const meta = getCategoryMeta(evt.category);
                           const hasOpenForm = formEventIds.has(evt.id);
@@ -373,11 +405,14 @@ export function CalendarView({
                             <button
                               key={`${evt.id}-${cell.dateStr}`}
                               type="button"
-                              onClick={() => setSelectedEvent(evt)}
-                              className={`group block w-full rounded-lg border px-2 py-1 text-left text-[11px] font-semibold transition hover:shadow-xs ${meta.bg} ${meta.text} ${meta.border}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedEvent(evt);
+                              }}
+                              className={`group block w-full min-w-0 overflow-hidden rounded-lg border px-1.5 py-1 text-left text-[11px] font-semibold transition hover:shadow-xs ${meta.bg} ${meta.text} ${meta.border}`}
                             >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="truncate">{evt.title}</span>
+                              <div className="flex min-w-0 items-center justify-between gap-1">
+                                <span className="min-w-0 flex-1 truncate">{evt.title}</span>
                                 {hasOpenForm && (
                                   <ClipboardCheck
                                     className="h-3 w-3 shrink-0 opacity-80"
@@ -385,10 +420,10 @@ export function CalendarView({
                                   />
                                 )}
                               </div>
-                              <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px] font-medium opacity-75">
-                                <span>{formatEventTimeShort(evt)}</span>
+                              <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-1.5 text-[10px] font-medium leading-tight opacity-80">
+                                <span className="truncate">{formatEventTimeShort(evt)}</span>
                                 {totalDays > 1 && (
-                                  <span className="shrink-0 font-bold">
+                                  <span className="shrink-0 whitespace-nowrap font-bold">
                                     Day {dayIndex}/{totalDays}
                                   </span>
                                 )}
@@ -400,6 +435,69 @@ export function CalendarView({
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Mobile Selected Day Details Panel */}
+              <div className="border-t border-[#EFEAE0] bg-[#FCFBF8] p-4 sm:hidden">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <h3 className="font-display text-base font-bold text-slate-900">
+                    {formatDateLong(selectedMobileDate)}
+                  </h3>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {selectedMobileEvents.length} event
+                    {selectedMobileEvents.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {selectedMobileEvents.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[#D6CFC2] bg-white px-3 py-4 text-center text-xs text-slate-500">
+                    No events scheduled on this day. Tap any date with a dot to view events.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {selectedMobileEvents.map(({ event: evt, dayIndex, totalDays }) => {
+                      const meta = getCategoryMeta(evt.category);
+                      const hasOpenForm = formEventIds.has(evt.id);
+                      return (
+                        <button
+                          key={`${evt.id}-mobile-card`}
+                          type="button"
+                          onClick={() => setSelectedEvent(evt)}
+                          className="block w-full rounded-xl border border-[#E7E2D8] bg-white p-3.5 text-left shadow-xs transition active:scale-[0.99]"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
+                            >
+                              <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                              {meta.label}
+                            </span>
+                            {totalDays > 1 && (
+                              <span className="rounded-full bg-gold-100 px-2 py-0.5 text-[11px] font-bold text-brand-900">
+                                Day {dayIndex} of {totalDays}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1.5 font-display text-base font-bold text-slate-900">
+                            {evt.title}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5 text-brand-700" />
+                              {formatEventTimeRange(evt)}
+                            </span>
+                            {hasOpenForm && (
+                              <span className="inline-flex items-center gap-1 font-semibold text-brand-700">
+                                <ClipboardCheck className="h-3.5 w-3.5" />
+                                Sign-Up Open
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
