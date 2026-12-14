@@ -3,7 +3,6 @@ import {
   ClipboardCheck,
   DollarSign,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
 import type { NavSection } from '../types';
@@ -31,6 +30,7 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#E7E2D8] bg-[#FAF8F4]/95 backdrop-blur-md">
+      <div className="h-1 w-full bg-gradient-to-r from-brand-700 via-gold-400 to-coral-500" />
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
         {/* Brand */}
         <button
@@ -38,11 +38,15 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
           onClick={() => onNavigate('calendar')}
           className="flex items-center gap-3 text-left transition hover:opacity-90"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-amber-300 shadow-sm">
-            <Sparkles className="h-5 w-5" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-xs ring-1 ring-[#E7E2D8]">
+            <img
+              src="/logo.png"
+              alt="TCPC K5 PTA logo"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div>
-            <div className="font-display text-lg font-bold leading-tight text-slate-900">
+            <div className="font-display text-lg font-bold leading-tight text-brand-900">
               TCPC K5 PTA
             </div>
             <div className="text-xs font-medium text-slate-500">
@@ -64,9 +68,9 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
                 className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all ${
                   isActive
                     ? item.id === 'admin'
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'bg-teal-700 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-[#EFEAE0] hover:text-slate-900'
+                      ? 'bg-brand-900 text-gold-300 shadow-sm'
+                      : 'bg-brand-700 text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-brand-50 hover:text-brand-800'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -101,9 +105,9 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
                 className={`flex items-center gap-1.5 rounded-lg p-2 text-xs font-semibold transition ${
                   isActive
                     ? item.id === 'admin'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-teal-700 text-white'
-                    : 'text-slate-600 hover:bg-[#EFEAE0]'
+                      ? 'bg-brand-900 text-gold-300'
+                      : 'bg-brand-700 text-white'
+                    : 'text-slate-600 hover:bg-brand-50'
                 }`}
               >
                 <Icon className="h-4 w-4" />

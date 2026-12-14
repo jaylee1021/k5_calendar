@@ -67,38 +67,45 @@ function PTAAppShell() {
 
       <footer className="mt-12 border-t border-[#E7E2D8] bg-white/60 py-6">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <div>
-            <strong className="text-slate-700">TCPC K5 PTA</strong> ·{' '}
-            {backendMode === 'api'
-              ? 'Synced live with Cloudflare D1.'
-              : 'Running in local browser storage mode.'}
+          <div className="flex items-center gap-2">
+            <img
+              src="/logo.png"
+              alt="TCPC K5 PTA logo"
+              className="h-6 w-6 rounded-md bg-white object-contain p-0.5 ring-1 ring-[#E7E2D8]"
+            />
+            <div>
+              <strong className="text-slate-700">TCPC K5 PTA</strong> ·{' '}
+              {backendMode === 'api'
+                ? 'Synced live with Cloudflare D1.'
+                : 'Running in local browser storage mode.'}
+            </div>
           </div>
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={() => setActiveSection('calendar')}
-              className="hover:text-teal-700"
+              className="hover:text-brand-700"
             >
               Calendar
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('signups')}
-              className="hover:text-teal-700"
+              className="hover:text-brand-700"
             >
               Sign-Ups
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('finance')}
-              className="hover:text-teal-700"
+              className="hover:text-brand-700"
             >
               Finances
             </button>
             <button
               type="button"
               onClick={() => handleGoToAdmin('events')}
-              className="hover:text-teal-700"
+              className="hover:text-brand-700"
             >
               Admin
             </button>
