@@ -160,7 +160,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
       t.eventId ? eventMap.get(t.eventId)?.title ?? '' : '',
       t.notes ?? '',
     ]);
-    downloadCSV('oakridge-k5-pta-finances.csv', headers, rows);
+    downloadCSV('tcpc-k5-pta-finances.csv', headers, rows);
   };
 
   return (
@@ -175,7 +175,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
             PTA Finances & Budget
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Every dollar raised goes directly toward K–5 classrooms, enrichment programs, and community events.
+            Every dollar raised goes directly toward K5 classrooms, enrichment programs, and community events.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -532,3 +532,4 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
     </div>
   );
 }
+

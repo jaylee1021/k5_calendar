@@ -43,7 +43,7 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
           </div>
           <div>
             <div className="font-display text-lg font-bold leading-tight text-slate-900">
-              Oakridge K–5 PTA
+              TCPC K5 PTA
             </div>
             <div className="text-xs font-medium text-slate-500">
               Family Hub · 2026–2027
@@ -116,3 +116,4 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
     </header>
   );
 }
+
