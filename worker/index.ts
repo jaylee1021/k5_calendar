@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
 import {
   CATEGORY_COLOR_PRESETS,
+  type FinanceCategory,
   type FinanceSettings,
   type FinanceTransaction,
   type PTAEvent,
+  type SchoolYear,
   type SignUpForm,
 } from '../src/types';
 import {
@@ -15,13 +17,16 @@ import {
 import {
   generateServerId,
   getAllCategories,
+  getAllSchoolYears,
   mapEventRow,
   mapFinanceSettingsRow,
   mapFormRow,
+  mapSchoolYearRow,
   mapSubmissionRow,
   mapTransactionRow,
   type EventRow,
   type FinanceSettingsRow,
+  type SchoolYearRow,
   type SignUpFormRow,
   type SubmissionRow,
   type TransactionRow,
@@ -78,7 +83,7 @@ app.get('/api/bootstrap', async (c) => {
   const token = extractBearerToken(c.req.header('Authorization'));
   const isAdmin = await verifyAdminToken(token, c.env);
 
-  const [eventsRes, categories, formsRes, subsRes, txnsRes, settingsRow] =
+  const [eventsRes, categories, formsRes, subsRes, txnsRes, settingsRow, schoolYears] =
     await Promise.all([
       db.prepare('SELECT * FROM events ORDER BY date ASC, start_time ASC').all<EventRow>(),
       getAllCategories(db),
@@ -86,7 +91,19 @@ app.get('/api/bootstrap', async (c) => {
       db.prepare('SELECT * FROM signup_submissions ORDER BY submitted_at DESC').all<SubmissionRow>(),
       db.prepare('SELECT * FROM finance_transactions ORDER BY date DESC, created_at DESC').all<TransactionRow>(),
       db.prepare('SELECT * FROM finance_settings WHERE id = 1').first<FinanceSettingsRow>(),
+      getAllSchoolYears(db),
     ]);
+
+  const currentYear = schoolYears.find((y) => y.isCurrent) ?? schoolYears[0];
+  const financeSettings: FinanceSettings = currentYear
+    ? {
+        fiscalYear: `${currentYear.label} School Year`,
+        startingBalance: currentYear.startingBalance,
+        fundraisingGoal: currentYear.fundraisingGoal,
+        fundraisingGoalLabel: currentYear.fundraisingGoalLabel,
+        categoryBudgets: currentYear.categoryBudgets,
+      }
+    : mapFinanceSettingsRow(settingsRow);
 
   return c.json({
     events: (eventsRes.results ?? []).map(mapEventRow),
@@ -94,7 +111,8 @@ app.get('/api/bootstrap', async (c) => {
     signUpForms: (formsRes.results ?? []).map(mapFormRow),
     submissions: (subsRes.results ?? []).map((row) => mapSubmissionRow(row, isAdmin)),
     transactions: (txnsRes.results ?? []).map(mapTransactionRow),
-    financeSettings: mapFinanceSettingsRow(settingsRow),
+    schoolYears,
+    financeSettings,
     isAdmin,
     isDevEnvironment: c.env.APP_ENV === 'development',
   });
@@ -440,13 +458,19 @@ app.post('/api/admin/transactions', async (c) => {
   }
 
   const id = generateServerId('txn');
+  const schoolYears = await getAllSchoolYears(db);
+  const defaultYearId =
+    schoolYears.find((y) => y.isCurrent)?.id ?? schoolYears[0]?.id ?? '2026-2027';
+  const schoolYearId = body.schoolYearId || defaultYearId;
+
   await db
     .prepare(
-      `INSERT INTO finance_transactions (id, date, description, type, category, amount, event_id, payment_method, status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO finance_transactions (id, school_year_id, date, description, type, category, amount, event_id, payment_method, status, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       id,
+      schoolYearId,
       body.date,
       body.description.trim(),
       body.type,
@@ -481,10 +505,11 @@ app.put('/api/admin/transactions/:id', async (c) => {
   await db
     .prepare(
       `UPDATE finance_transactions
-       SET date = ?, description = ?, type = ?, category = ?, amount = ?, event_id = ?, payment_method = ?, status = ?, notes = ?
+       SET school_year_id = ?, date = ?, description = ?, type = ?, category = ?, amount = ?, event_id = ?, payment_method = ?, status = ?, notes = ?
        WHERE id = ?`
     )
     .bind(
+      merged.schoolYearId || '2026-2027',
       merged.date,
       merged.description.trim(),
       merged.type,
@@ -549,6 +574,173 @@ app.put('/api/admin/finance-settings', async (c) => {
     .run();
 
   return c.json(merged);
+});
+
+// ============================================================================
+// Admin: School Years & Year-End Rollover
+// ============================================================================
+app.put('/api/admin/school-years/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const existing = await db
+    .prepare('SELECT * FROM school_years WHERE id = ?')
+    .bind(id)
+    .first<SchoolYearRow>();
+
+  if (!existing) return c.json({ error: 'School year not found.' }, 404);
+
+  const current = mapSchoolYearRow(existing);
+  const updates = await c.req.json<Partial<Omit<SchoolYear, 'id'>>>();
+
+  const merged: SchoolYear = {
+    ...current,
+    ...updates,
+    categoryBudgets: updates.categoryBudgets
+      ? { ...current.categoryBudgets, ...updates.categoryBudgets }
+      : current.categoryBudgets,
+  };
+
+  await db
+    .prepare(
+      `UPDATE school_years
+       SET label = ?, start_date = ?, end_date = ?, starting_balance = ?, fundraising_goal = ?, fundraising_goal_label = ?, category_budgets_json = ?
+       WHERE id = ?`
+    )
+    .bind(
+      merged.label.trim(),
+      merged.startDate,
+      merged.endDate,
+      Math.round(Number(merged.startingBalance) * 100) / 100,
+      Math.round(Number(merged.fundraisingGoal) * 100) / 100,
+      merged.fundraisingGoalLabel.trim(),
+      JSON.stringify(merged.categoryBudgets),
+      id
+    )
+    .run();
+
+  const updated = await db
+    .prepare('SELECT * FROM school_years WHERE id = ?')
+    .bind(id)
+    .first<SchoolYearRow>();
+  return c.json(mapSchoolYearRow(updated!));
+});
+
+app.put('/api/admin/school-years/:id/activate', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const existing = await db
+    .prepare('SELECT id FROM school_years WHERE id = ?')
+    .bind(id)
+    .first<{ id: string }>();
+
+  if (!existing) return c.json({ error: 'School year not found.' }, 404);
+
+  await db.batch([
+    db.prepare('UPDATE school_years SET is_current = 0'),
+    db.prepare('UPDATE school_years SET is_current = 1 WHERE id = ?').bind(id),
+  ]);
+
+  const schoolYears = await getAllSchoolYears(db);
+  return c.json(schoolYears);
+});
+
+app.post('/api/admin/school-years/rollover', async (c) => {
+  const db = c.env.DB;
+  const body = await c.req.json<{
+    sourceSchoolYearId?: string;
+    newYearId?: string;
+    label?: string;
+    startDate?: string;
+    endDate?: string;
+    startingBalance?: number;
+    fundraisingGoal?: number;
+    fundraisingGoalLabel?: string;
+    copyBudgets?: boolean;
+    categoryBudgets?: Partial<Record<FinanceCategory, number>>;
+    setAsCurrent?: boolean;
+  }>();
+
+  const newYearId = body.newYearId?.trim();
+  const label = body.label?.trim();
+  if (!newYearId || !label || !body.startDate || !body.endDate) {
+    return c.json(
+      { error: 'New school year ID, label, start date, and end date are required.' },
+      400
+    );
+  }
+
+  const dup = await db
+    .prepare('SELECT id FROM school_years WHERE id = ?')
+    .bind(newYearId)
+    .first<{ id: string }>();
+  if (dup) {
+    return c.json({ error: `School year "${label}" already exists.` }, 409);
+  }
+
+  let sourceRow: SchoolYearRow | null = null;
+  if (body.sourceSchoolYearId) {
+    sourceRow = await db
+      .prepare('SELECT * FROM school_years WHERE id = ?')
+      .bind(body.sourceSchoolYearId)
+      .first<SchoolYearRow>();
+  }
+
+  let carryOver = typeof body.startingBalance === 'number' ? body.startingBalance : 0;
+  if (typeof body.startingBalance !== 'number' && sourceRow) {
+    const totals = await db
+      .prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS total_income,
+          COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS total_expense
+         FROM finance_transactions
+         WHERE school_year_id = ?`
+      )
+      .bind(sourceRow.id)
+      .first<{ total_income: number; total_expense: number }>();
+    carryOver =
+      Number(sourceRow.starting_balance) +
+      Number(totals?.total_income ?? 0) -
+      Number(totals?.total_expense ?? 0);
+  }
+
+  const sourceYear = sourceRow ? mapSchoolYearRow(sourceRow) : null;
+  const budgets = body.categoryBudgets
+    ? body.categoryBudgets
+    : body.copyBudgets !== false && sourceYear
+    ? sourceYear.categoryBudgets
+    : {};
+
+  const shouldActivate = body.setAsCurrent !== false;
+  const statements = [];
+  if (shouldActivate) {
+    statements.push(db.prepare('UPDATE school_years SET is_current = 0'));
+  }
+  statements.push(
+    db
+      .prepare(
+        `INSERT INTO school_years (
+          id, label, start_date, end_date, is_current,
+          starting_balance, fundraising_goal, fundraising_goal_label, category_budgets_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        newYearId,
+        label,
+        body.startDate,
+        body.endDate,
+        shouldActivate ? 1 : 0,
+        Math.round(carryOver * 100) / 100,
+        Math.round(Number(body.fundraisingGoal ?? sourceYear?.fundraisingGoal ?? 20000) * 100) / 100,
+        body.fundraisingGoalLabel?.trim() ||
+          sourceYear?.fundraisingGoalLabel ||
+          'Annual Fundraising Goal',
+        JSON.stringify(budgets)
+      )
+  );
+
+  await db.batch(statements);
+  const schoolYears = await getAllSchoolYears(db);
+  return c.json(schoolYears, 201);
 });
 
 // Unknown API routes return JSON 404

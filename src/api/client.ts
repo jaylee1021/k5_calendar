@@ -1,8 +1,10 @@
 import type {
   EventCategoryItem,
+  FinanceCategory,
   FinanceSettings,
   FinanceTransaction,
   PTAEvent,
+  SchoolYear,
   SignUpForm,
   SignUpSubmission,
 } from '../types';
@@ -75,9 +77,24 @@ export interface BootstrapResponse {
   signUpForms: SignUpForm[];
   submissions: SignUpSubmission[];
   transactions: FinanceTransaction[];
+  schoolYears: SchoolYear[];
   financeSettings: FinanceSettings;
   isAdmin: boolean;
   isDevEnvironment: boolean;
+}
+
+export interface RolloverSchoolYearInput {
+  sourceSchoolYearId: string;
+  newYearId: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  startingBalance: number;
+  fundraisingGoal: number;
+  fundraisingGoalLabel: string;
+  copyBudgets: boolean;
+  categoryBudgets?: Partial<Record<FinanceCategory, number>>;
+  setAsCurrent?: boolean;
 }
 
 export const ptaApi = {
@@ -173,6 +190,27 @@ export const ptaApi = {
     request<FinanceSettings>(
       '/api/admin/finance-settings',
       { method: 'PUT', body: JSON.stringify(updates) },
+      true
+    ),
+
+  updateSchoolYear: (id: string, updates: Partial<Omit<SchoolYear, 'id'>>) =>
+    request<SchoolYear>(
+      `/api/admin/school-years/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(updates) },
+      true
+    ),
+
+  activateSchoolYear: (id: string) =>
+    request<SchoolYear[]>(
+      `/api/admin/school-years/${encodeURIComponent(id)}/activate`,
+      { method: 'PUT' },
+      true
+    ),
+
+  rolloverSchoolYear: (input: RolloverSchoolYearInput) =>
+    request<SchoolYear[]>(
+      '/api/admin/school-years/rollover',
+      { method: 'POST', body: JSON.stringify(input) },
       true
     ),
 };

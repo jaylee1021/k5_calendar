@@ -99,6 +99,7 @@ export type PaymentMethod =
 
 export interface FinanceTransaction {
   id: string;
+  schoolYearId: string;
   date: string; // YYYY-MM-DD
   description: string;
   type: FinanceType;
@@ -108,6 +109,18 @@ export interface FinanceTransaction {
   paymentMethod: PaymentMethod;
   status: 'cleared' | 'pending';
   notes?: string;
+}
+
+export interface SchoolYear {
+  id: string; // e.g., '2026-2027'
+  label: string; // e.g., '2026–2027'
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  isCurrent: boolean;
+  startingBalance: number;
+  fundraisingGoal: number;
+  fundraisingGoalLabel: string;
+  categoryBudgets: Partial<Record<FinanceCategory, number>>;
 }
 
 export interface FinanceSettings {

@@ -3,6 +3,7 @@ import {
   type FinanceSettings,
   type FinanceTransaction,
   type PTAEvent,
+  type SchoolYear,
   type SignUpForm,
   type SignUpSubmission,
 } from '../types';
@@ -328,9 +329,31 @@ export const SEED_SUBMISSIONS: SignUpSubmission[] = [
   },
 ];
 
+export const SEED_SCHOOL_YEARS: SchoolYear[] = [
+  {
+    id: '2026-2027',
+    label: '2026–2027',
+    startDate: '2026-08-01',
+    endDate: '2027-07-31',
+    isCurrent: true,
+    startingBalance: 6420.0,
+    fundraisingGoal: 20000,
+    fundraisingGoalLabel: 'Playground Shade & STEM Lab Fund',
+    categoryBudgets: {
+      'Classroom Grants': 4500,
+      'Community Events': 3200,
+      'Student Enrichment': 3500,
+      'Teacher Appreciation': 1800,
+      'Spirit Wear': 1200,
+      'Operations & Supplies': 900,
+    },
+  },
+];
+
 export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   {
     id: 'txn-1',
+    schoolYearId: '2026-2027',
     date: '2026-09-12',
     description: 'Annual PTA Membership Dues (142 Families)',
     type: 'income',
@@ -342,6 +365,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-2',
+    schoolYearId: '2026-2027',
     date: '2026-09-25',
     description: 'Fall Spirit Wear T-Shirt & Hoodie Sales',
     type: 'income',
@@ -352,6 +376,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-3',
+    schoolYearId: '2026-2027',
     date: '2026-09-29',
     description: 'Spirit Wear Screen Printing Invoice (TCPC Tees)',
     type: 'expense',
@@ -362,6 +387,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-4',
+    schoolYearId: '2026-2027',
     date: '2026-10-18',
     description: 'Fall Fun Run Pledge Drive Total',
     type: 'income',
@@ -373,6 +399,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-5',
+    schoolYearId: '2026-2027',
     date: '2026-10-24',
     description: 'K5 Classroom Supply Mini-Grants (18 Teachers)',
     type: 'expense',
@@ -384,6 +411,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-6',
+    schoolYearId: '2026-2027',
     date: '2026-11-08',
     description: 'Harvest Festival Concession & Ticket Sales',
     type: 'income',
@@ -394,6 +422,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-7',
+    schoolYearId: '2026-2027',
     date: '2026-11-10',
     description: 'Harvest Festival Inflatables, Cider & Pumpkins',
     type: 'expense',
@@ -404,6 +433,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-8',
+    schoolYearId: '2026-2027',
     date: '2026-11-19',
     description: 'State PTA Insurance & Annual Accounting Software',
     type: 'expense',
@@ -414,6 +444,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-9',
+    schoolYearId: '2026-2027',
     date: '2026-12-02',
     description: 'Local Business Sponsorship — Maple Street Dentistry',
     type: 'income',
@@ -425,6 +456,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-10',
+    schoolYearId: '2026-2027',
     date: '2026-12-06',
     description: 'STEM Night Robotics Kits & Paper Circuit Supplies',
     type: 'expense',
@@ -436,6 +468,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-11',
+    schoolYearId: '2026-2027',
     date: '2026-12-10',
     description: 'Winter Book Fair Cocoa, Cups & Table Decor',
     type: 'expense',
@@ -447,6 +480,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   },
   {
     id: 'txn-12',
+    schoolYearId: '2026-2027',
     date: '2026-12-11',
     description: 'Staff Appreciation Coffee Cart Deposit',
     type: 'expense',

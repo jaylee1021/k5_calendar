@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  CalendarRange,
   Download,
   PiggyBank,
   Plus,
@@ -27,11 +28,26 @@ interface FinanceViewProps {
 }
 
 export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
-  const { transactions, financeSettings, events } = usePTA();
+  const { transactions, schoolYears, currentSchoolYear, events } = usePTA();
 
+  const [selectedYearId, setSelectedYearId] = useState<string>(currentSchoolYear.id);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | FinanceType>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | FinanceCategory>('all');
+
+  useEffect(() => {
+    if (!schoolYears.some((y) => y.id === selectedYearId)) {
+      setSelectedYearId(currentSchoolYear.id);
+    }
+  }, [schoolYears, selectedYearId, currentSchoolYear.id]);
+
+  const activeYear =
+    schoolYears.find((y) => y.id === selectedYearId) ?? currentSchoolYear;
+
+  const yearTransactions = useMemo(
+    () => transactions.filter((t) => t.schoolYearId === activeYear.id),
+    [transactions, activeYear.id]
+  );
 
   const eventMap = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
 
@@ -42,7 +58,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
     let expenseCount = 0;
     let pendingAmount = 0;
 
-    for (const t of transactions) {
+    for (const t of yearTransactions) {
       if (t.type === 'income') {
         totalIncome += t.amount;
         incomeCount++;
@@ -56,10 +72,10 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
     }
 
     const currentBalance =
-      financeSettings.startingBalance + totalIncome - totalExpenses;
+      activeYear.startingBalance + totalIncome - totalExpenses;
     const goalPct =
-      financeSettings.fundraisingGoal > 0
-        ? Math.min(100, Math.round((totalIncome / financeSettings.fundraisingGoal) * 100))
+      activeYear.fundraisingGoal > 0
+        ? Math.min(100, Math.round((totalIncome / activeYear.fundraisingGoal) * 100))
         : 0;
 
     return {
@@ -71,13 +87,13 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
       pendingAmount,
       goalPct,
     };
-  }, [transactions, financeSettings]);
+  }, [yearTransactions, activeYear]);
 
   // Monthly Cash Flow data
   const monthlySeries = useMemo(() => {
     const map = new Map<string, { monthKey: string; label: string; income: number; expense: number }>();
 
-    for (const t of transactions) {
+    for (const t of yearTransactions) {
       const monthKey = t.date.slice(0, 7); // YYYY-MM
       if (!map.has(monthKey)) {
         const [y, m] = monthKey.split('-').map(Number);
@@ -93,7 +109,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
     }
 
     return Array.from(map.values()).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
-  }, [transactions]);
+  }, [yearTransactions]);
 
   const maxMonthlyValue = useMemo(() => {
     const maxVal = monthlySeries.reduce(
@@ -106,13 +122,13 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
   // Expense Budget vs Actual
   const categoryBreakdown = useMemo(() => {
     const spentByCategory: Partial<Record<FinanceCategory, number>> = {};
-    for (const t of transactions) {
+    for (const t of yearTransactions) {
       if (t.type === 'expense') {
         spentByCategory[t.category] = (spentByCategory[t.category] ?? 0) + t.amount;
       }
     }
 
-    return Object.entries(financeSettings.categoryBudgets)
+    return Object.entries(activeYear.categoryBudgets)
       .filter(([, budget]) => typeof budget === 'number' && budget > 0)
       .map(([cat, budget]) => {
         const category = cat as FinanceCategory;
@@ -121,11 +137,11 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
         return { category, budget: budget as number, spent, pct };
       })
       .sort((a, b) => b.spent - a.spent);
-  }, [transactions, financeSettings.categoryBudgets]);
+  }, [yearTransactions, activeYear.categoryBudgets]);
 
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return transactions.filter((t) => {
+    return yearTransactions.filter((t) => {
       if (typeFilter !== 'all' && t.type !== typeFilter) return false;
       if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
       if (q) {
@@ -135,10 +151,11 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
       }
       return true;
     });
-  }, [transactions, typeFilter, categoryFilter, searchQuery, eventMap]);
+  }, [yearTransactions, typeFilter, categoryFilter, searchQuery, eventMap]);
 
   const handleExportCSV = () => {
     const headers = [
+      'School Year',
       'Date',
       'Description',
       'Type',
@@ -150,6 +167,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
       'Notes',
     ];
     const rows = filteredTransactions.map((t) => [
+      activeYear.label,
       t.date,
       t.description,
       t.type,
@@ -160,7 +178,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
       t.eventId ? eventMap.get(t.eventId)?.title ?? '' : '',
       t.notes ?? '',
     ]);
-    downloadCSV('tcpc-k5-pta-finances.csv', headers, rows);
+    downloadCSV(`tcpc-k5-pta-finances-${activeYear.id}.csv`, headers, rows);
   };
 
   return (
@@ -168,9 +186,16 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs md:flex-row md:items-center">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
-            Financial Transparency · {financeSettings.fiscalYear}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+              Financial Transparency · {activeYear.label} School Year
+            </span>
+            {!activeYear.isCurrent && (
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                Archived School Year
+              </span>
+            )}
+          </div>
           <h1 className="mt-2 font-display text-3xl font-bold text-slate-900">
             PTA Finances & Budget
           </h1>
@@ -179,6 +204,21 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-1.5">
+            <CalendarRange className="h-4 w-4 text-brand-700" />
+            <select
+              aria-label="Select school year"
+              value={activeYear.id}
+              onChange={(e) => setSelectedYearId(e.target.value)}
+              className="bg-transparent text-sm font-bold text-slate-800 outline-none"
+            >
+              {schoolYears.map((yr) => (
+                <option key={yr.id} value={yr.id}>
+                  {yr.label} {yr.isCurrent ? '(Current)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
           <button
             type="button"
             onClick={handleExportCSV}
@@ -203,7 +243,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Current Balance
+              {activeYear.isCurrent ? 'Current Balance' : 'Ending Balance'}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
               <Wallet className="h-5 w-5" />
@@ -213,14 +253,14 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
             {formatCurrency(metrics.currentBalance)}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            Includes {formatCurrency(financeSettings.startingBalance)} carry-over
+            Includes {formatCurrency(activeYear.startingBalance)} carry-over
           </div>
         </div>
 
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Total Income YTD
+              Total Income
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
               <ArrowDownLeft className="h-5 w-5" />
@@ -237,7 +277,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Total Expenses YTD
+              Total Expenses
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
               <ArrowUpRight className="h-5 w-5" />
@@ -265,7 +305,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
               {metrics.goalPct}%
             </span>
             <span className="text-xs font-semibold text-slate-500">
-              of {formatCurrencyCompact(financeSettings.fundraisingGoal)}
+              of {formatCurrencyCompact(activeYear.fundraisingGoal)}
             </span>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#EFEAE0]">
@@ -275,7 +315,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
             />
           </div>
           <div className="mt-1.5 truncate text-xs text-slate-500">
-            {financeSettings.fundraisingGoalLabel}
+            {activeYear.fundraisingGoalLabel}
           </div>
         </div>
       </div>
@@ -399,7 +439,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
               Transaction Ledger
             </h2>
             <p className="text-xs text-slate-500">
-              Showing {filteredTransactions.length} of {transactions.length} recorded transactions
+              Showing {filteredTransactions.length} of {yearTransactions.length} recorded transactions ({activeYear.label})
             </p>
           </div>
 

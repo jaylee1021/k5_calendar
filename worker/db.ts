@@ -8,6 +8,7 @@ import {
   type GradeLevel,
   type PaymentMethod,
   type PTAEvent,
+  type SchoolYear,
   type SignUpForm,
   type SignUpSubmission,
   type VolunteerSlot,
@@ -63,6 +64,7 @@ export interface SubmissionRow {
 
 export interface TransactionRow {
   id: string;
+  school_year_id: string;
   date: string;
   description: string;
   type: 'income' | 'expense';
@@ -72,6 +74,18 @@ export interface TransactionRow {
   payment_method: string;
   status: 'cleared' | 'pending';
   notes: string | null;
+}
+
+export interface SchoolYearRow {
+  id: string;
+  label: string;
+  start_date: string;
+  end_date: string;
+  is_current: number;
+  starting_balance: number;
+  fundraising_goal: number;
+  fundraising_goal_label: string;
+  category_budgets_json: string;
 }
 
 export interface FinanceSettingsRow {
@@ -149,6 +163,7 @@ export function mapSubmissionRow(row: SubmissionRow, includePrivate: boolean): S
 export function mapTransactionRow(row: TransactionRow): FinanceTransaction {
   return {
     id: row.id,
+    schoolYearId: row.school_year_id || '2026-2027',
     date: row.date,
     description: row.description,
     type: row.type,
@@ -159,6 +174,45 @@ export function mapTransactionRow(row: TransactionRow): FinanceTransaction {
     status: row.status,
     notes: row.notes ?? undefined,
   };
+}
+
+export function mapSchoolYearRow(row: SchoolYearRow): SchoolYear {
+  return {
+    id: row.id,
+    label: row.label,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    isCurrent: Boolean(row.is_current),
+    startingBalance: Number(row.starting_balance),
+    fundraisingGoal: Number(row.fundraising_goal),
+    fundraisingGoalLabel: row.fundraising_goal_label,
+    categoryBudgets: safeParse<Partial<Record<FinanceCategory, number>>>(
+      row.category_budgets_json,
+      {}
+    ),
+  };
+}
+
+export async function getAllSchoolYears(db: D1Database): Promise<SchoolYear[]> {
+  const { results } = await db
+    .prepare('SELECT * FROM school_years ORDER BY start_date DESC, id DESC')
+    .all<SchoolYearRow>();
+  if (results && results.length > 0) {
+    return results.map(mapSchoolYearRow);
+  }
+  return [
+    {
+      id: '2026-2027',
+      label: '2026–2027',
+      startDate: '2026-08-01',
+      endDate: '2027-07-31',
+      isCurrent: true,
+      startingBalance: 0,
+      fundraisingGoal: 20000,
+      fundraisingGoalLabel: 'Annual Fundraising Goal',
+      categoryBudgets: {},
+    },
+  ];
 }
 
 export function mapFinanceSettingsRow(row: FinanceSettingsRow | null): FinanceSettings {

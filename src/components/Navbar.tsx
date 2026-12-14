@@ -13,7 +13,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ activeSection, onNavigate }: NavbarProps) {
-  const { signUpForms, events } = usePTA();
+  const { signUpForms, events, currentSchoolYear } = usePTA();
   const openFormsCount = signUpForms.filter((f) => f.isOpen).length;
 
   const navItems: {
@@ -50,7 +50,7 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
               TCPC K5 PTA
             </div>
             <div className="text-xs font-medium text-slate-500">
-              Family Hub · 2026–2027
+              Family Hub · {currentSchoolYear.label}
             </div>
           </div>
         </button>

@@ -4,10 +4,12 @@ import {
   getStoredAdminToken,
   ptaApi,
   setStoredAdminToken,
+  type RolloverSchoolYearInput,
 } from '../api/client';
 import {
   SEED_EVENTS,
   SEED_FINANCE_SETTINGS,
+  SEED_SCHOOL_YEARS,
   SEED_SIGNUP_FORMS,
   SEED_SUBMISSIONS,
   SEED_TRANSACTIONS,
@@ -21,6 +23,7 @@ import {
   type FinanceSettings,
   type FinanceTransaction,
   type PTAEvent,
+  type SchoolYear,
   type SignUpForm,
   type SignUpSubmission,
 } from '../types';
@@ -34,6 +37,7 @@ interface PTAStoreState {
   signUpForms: SignUpForm[];
   submissions: SignUpSubmission[];
   transactions: FinanceTransaction[];
+  schoolYears: SchoolYear[];
   financeSettings: FinanceSettings;
 }
 
@@ -70,7 +74,8 @@ interface PTAContextValue extends PTAStoreState {
   ) => Promise<SignUpSubmission>;
   deleteSubmission: (id: string) => Promise<void>;
 
-  // Finance CRUD
+  // Finance & School Years CRUD
+  currentSchoolYear: SchoolYear;
   addTransaction: (txn: Omit<FinanceTransaction, 'id'>) => Promise<FinanceTransaction>;
   updateTransaction: (
     id: string,
@@ -78,6 +83,12 @@ interface PTAContextValue extends PTAStoreState {
   ) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
   updateFinanceSettings: (updates: Partial<FinanceSettings>) => Promise<void>;
+  updateSchoolYear: (
+    id: string,
+    updates: Partial<Omit<SchoolYear, 'id'>>
+  ) => Promise<SchoolYear>;
+  activateSchoolYear: (id: string) => Promise<void>;
+  rolloverSchoolYear: (input: RolloverSchoolYearInput) => Promise<SchoolYear[]>;
 
   // Local demo reset
   resetDemoData: () => void;
@@ -89,6 +100,7 @@ const defaultState: PTAStoreState = {
   signUpForms: SEED_SIGNUP_FORMS,
   submissions: SEED_SUBMISSIONS,
   transactions: SEED_TRANSACTIONS,
+  schoolYears: SEED_SCHOOL_YEARS,
   financeSettings: SEED_FINANCE_SETTINGS,
 };
 
@@ -97,6 +109,16 @@ function loadLocalState(): PTAStoreState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState;
     const parsed = JSON.parse(raw) as Partial<PTAStoreState>;
+    const schoolYears =
+      parsed.schoolYears && parsed.schoolYears.length > 0
+        ? parsed.schoolYears
+        : SEED_SCHOOL_YEARS;
+    const defaultYearId =
+      schoolYears.find((y) => y.isCurrent)?.id ?? schoolYears[0].id;
+    const transactions = (parsed.transactions ?? SEED_TRANSACTIONS).map((t) => ({
+      ...t,
+      schoolYearId: t.schoolYearId || defaultYearId,
+    }));
     return {
       events: parsed.events ?? SEED_EVENTS,
       eventCategories:
@@ -105,7 +127,8 @@ function loadLocalState(): PTAStoreState {
           : DEFAULT_EVENT_CATEGORIES,
       signUpForms: parsed.signUpForms ?? SEED_SIGNUP_FORMS,
       submissions: parsed.submissions ?? SEED_SUBMISSIONS,
-      transactions: parsed.transactions ?? SEED_TRANSACTIONS,
+      transactions,
+      schoolYears,
       financeSettings: parsed.financeSettings ?? SEED_FINANCE_SETTINGS,
     };
   } catch {
@@ -125,6 +148,10 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
   const refreshData = useCallback(async () => {
     try {
       const data = await ptaApi.bootstrap();
+      const loadedSchoolYears =
+        data.schoolYears && data.schoolYears.length > 0
+          ? data.schoolYears
+          : SEED_SCHOOL_YEARS;
       setState({
         events: data.events,
         eventCategories:
@@ -132,6 +159,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         signUpForms: data.signUpForms,
         submissions: data.submissions,
         transactions: data.transactions,
+        schoolYears: loadedSchoolYears,
         financeSettings: data.financeSettings,
       });
       setIsAdminAuthenticated(data.isAdmin);
@@ -522,6 +550,108 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const currentSchoolYear: SchoolYear =
+    state.schoolYears.find((y) => y.isCurrent) ??
+    state.schoolYears[0] ??
+    SEED_SCHOOL_YEARS[0];
+
+  const updateSchoolYear: PTAContextValue['updateSchoolYear'] = async (id, updates) => {
+    if (backendMode === 'api') {
+      try {
+        const updated = await ptaApi.updateSchoolYear(id, updates);
+        setState((prev) => ({
+          ...prev,
+          schoolYears: prev.schoolYears.map((y) => (y.id === id ? updated : y)),
+        }));
+        return updated;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    let updatedYear: SchoolYear | null = null;
+    setState((prev) => ({
+      ...prev,
+      schoolYears: prev.schoolYears.map((y) => {
+        if (y.id !== id) return y;
+        updatedYear = {
+          ...y,
+          ...updates,
+          categoryBudgets: updates.categoryBudgets
+            ? { ...y.categoryBudgets, ...updates.categoryBudgets }
+            : y.categoryBudgets,
+        };
+        return updatedYear;
+      }),
+    }));
+    return updatedYear ?? currentSchoolYear;
+  };
+
+  const activateSchoolYear: PTAContextValue['activateSchoolYear'] = async (id) => {
+    if (backendMode === 'api') {
+      try {
+        const updatedYears = await ptaApi.activateSchoolYear(id);
+        setState((prev) => ({ ...prev, schoolYears: updatedYears }));
+        return;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      schoolYears: prev.schoolYears.map((y) => ({
+        ...y,
+        isCurrent: y.id === id,
+      })),
+    }));
+  };
+
+  const rolloverSchoolYear: PTAContextValue['rolloverSchoolYear'] = async (input) => {
+    if (backendMode === 'api') {
+      try {
+        const updatedYears = await ptaApi.rolloverSchoolYear(input);
+        setState((prev) => ({ ...prev, schoolYears: updatedYears }));
+        return updatedYears;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    if (state.schoolYears.some((y) => y.id === input.newYearId)) {
+      throw new Error(`School year "${input.label}" already exists.`);
+    }
+
+    const source = state.schoolYears.find((y) => y.id === input.sourceSchoolYearId);
+    const shouldActivate = input.setAsCurrent !== false;
+    const created: SchoolYear = {
+      id: input.newYearId,
+      label: input.label,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      isCurrent: shouldActivate,
+      startingBalance: Math.round(input.startingBalance * 100) / 100,
+      fundraisingGoal: Math.round(input.fundraisingGoal * 100) / 100,
+      fundraisingGoalLabel: input.fundraisingGoalLabel,
+      categoryBudgets: input.categoryBudgets
+        ? input.categoryBudgets
+        : input.copyBudgets && source
+        ? { ...source.categoryBudgets }
+        : {},
+    };
+
+    const nextYears = [
+      created,
+      ...state.schoolYears.map((y) => ({
+        ...y,
+        isCurrent: shouldActivate ? false : y.isCurrent,
+      })),
+    ].sort((a, b) => b.startDate.localeCompare(a.startDate));
+
+    setState((prev) => ({ ...prev, schoolYears: nextYears }));
+    return nextYears;
+  };
+
   const resetDemoData = () => {
     localStorage.removeItem(STORAGE_KEY);
     setState(defaultState);
@@ -531,6 +661,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     <PTAContext.Provider
       value={{
         ...state,
+        currentSchoolYear,
         backendMode,
         isLoading,
         isAdminAuthenticated,
@@ -552,6 +683,9 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         updateTransaction,
         deleteTransaction,
         updateFinanceSettings,
+        updateSchoolYear,
+        activateSchoolYear,
+        rolloverSchoolYear,
         resetDemoData,
       }}
     >
