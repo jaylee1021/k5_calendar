@@ -11,12 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
-import { EVENT_CATEGORY_META, type PTAEvent } from '../types';
+import type { PTAEvent } from '../types';
 import {
   downloadICS,
-  formatDateLong,
+  formatEventDateRange,
+  formatEventTimeRange,
   formatGrades,
-  formatTime,
 } from '../utils/format';
 
 interface EventDetailModalProps {
@@ -32,11 +32,11 @@ export function EventDetailModal({
   onOpenSignUp,
   onCreateFormInAdmin,
 }: EventDetailModalProps) {
-  const { getFormByEventId, submissions } = usePTA();
+  const { getFormByEventId, getCategoryMeta, submissions } = usePTA();
 
   if (!event) return null;
 
-  const meta = EVENT_CATEGORY_META[event.category];
+  const meta = getCategoryMeta(event.category);
   const form = getFormByEventId(event.id);
   const eventSubmissions = form
     ? submissions.filter((s) => s.formId === form.id)
@@ -92,7 +92,7 @@ export function EventDetailModal({
               <CalendarIcon className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
               <div>
                 <div className="text-xs font-medium text-slate-500">Date</div>
-                <div className="font-semibold">{formatDateLong(event.date)}</div>
+                <div className="font-semibold">{formatEventDateRange(event)}</div>
               </div>
             </div>
             <div className="flex items-start gap-2.5 text-slate-700">
@@ -100,7 +100,7 @@ export function EventDetailModal({
               <div>
                 <div className="text-xs font-medium text-slate-500">Time</div>
                 <div className="font-semibold">
-                  {formatTime(event.startTime)} – {formatTime(event.endTime)}
+                  {formatEventTimeRange(event)}
                 </div>
               </div>
             </div>
@@ -202,3 +202,4 @@ export function EventDetailModal({
     </div>
   );
 }
+

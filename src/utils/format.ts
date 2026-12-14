@@ -39,6 +39,74 @@ export function formatDateShort(dateStr: string): string {
   });
 }
 
+export function getEventEndDate(
+  event: Pick<PTAEvent, 'date' | 'endDate'>
+): string {
+  return event.endDate && event.endDate > event.date ? event.endDate : event.date;
+}
+
+export function isMultiDayEvent(
+  event: Pick<PTAEvent, 'date' | 'endDate'>
+): boolean {
+  return Boolean(event.endDate && event.endDate > event.date);
+}
+
+export function getEventDateSpan(
+  event: Pick<PTAEvent, 'date' | 'endDate'>
+): string[] {
+  if (!event.date) return [];
+  const end = getEventEndDate(event);
+  if (end === event.date) return [event.date];
+
+  const [sy, sm, sd] = event.date.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const curr = new Date(sy, sm - 1, sd);
+  const last = new Date(ey, em - 1, ed);
+  const dates: string[] = [];
+
+  let safety = 0;
+  while (curr <= last && safety < 366) {
+    const y = curr.getFullYear();
+    const m = String(curr.getMonth() + 1).padStart(2, '0');
+    const d = String(curr.getDate()).padStart(2, '0');
+    dates.push(`${y}-${m}-${d}`);
+    curr.setDate(curr.getDate() + 1);
+    safety++;
+  }
+  return dates;
+}
+
+export function formatEventDateRange(
+  event: Pick<PTAEvent, 'date' | 'endDate'>
+): string {
+  if (!event.date) return '';
+  if (!isMultiDayEvent(event)) {
+    return formatDateLong(event.date);
+  }
+  const end = getEventEndDate(event);
+  const [sy, sm, sd] = event.date.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const startObj = new Date(sy, sm - 1, sd);
+  const endObj = new Date(ey, em - 1, ed);
+
+  if (sy === ey) {
+    const startPart = startObj.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+    const endPart = endObj.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return `${startPart} – ${endPart}`;
+  }
+
+  return `${formatDateLong(event.date)} – ${formatDateLong(end)}`;
+}
+
 export function formatTime(time24: string): string {
   if (!time24) return '';
   const [hStr, mStr] = time24.split(':');
@@ -48,9 +116,23 @@ export function formatTime(time24: string): string {
   return `${hour12}:${mStr} ${suffix}`;
 }
 
+export function formatEventTimeRange(
+  event: Pick<PTAEvent, 'allDay' | 'startTime' | 'endTime'>
+): string {
+  if (event.allDay) return 'All day';
+  return `${formatTime(event.startTime)} – ${formatTime(event.endTime)}`;
+}
+
+export function formatEventTimeShort(
+  event: Pick<PTAEvent, 'allDay' | 'startTime'>
+): string {
+  if (event.allDay) return 'All day';
+  return formatTime(event.startTime);
+}
+
 export function formatGrades(grades: GradeLevel[]): string {
   if (!grades.length || grades.length === ALL_GRADES.length) {
-    return 'All Grades (K–5)';
+    return 'All Grades (K5)';
   }
   return `Grades ${grades.join(', ')}`;
 }
@@ -60,20 +142,36 @@ export function generateId(prefix: string): string {
 }
 
 export function downloadICS(event: PTAEvent): void {
-  const cleanDate = event.date.replace(/-/g, '');
-  const start = event.startTime.replace(':', '') + '00';
-  const end = event.endTime.replace(':', '') + '00';
+  const cleanStartDate = event.date.replace(/-/g, '');
+  const effectiveEndDate = getEventEndDate(event);
+  const cleanEndDate = effectiveEndDate.replace(/-/g, '');
   const escapeICS = (val: string) =>
     val.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+
+  let dtStartLine: string;
+  let dtEndLine: string;
+
+  if (event.allDay) {
+    const [y, m, d] = effectiveEndDate.split('-').map(Number);
+    const nextDay = new Date(y, m - 1, d + 1);
+    const nextDateStr = `${nextDay.getFullYear()}${String(nextDay.getMonth() + 1).padStart(2, '0')}${String(nextDay.getDate()).padStart(2, '0')}`;
+    dtStartLine = `DTSTART;VALUE=DATE:${cleanStartDate}`;
+    dtEndLine = `DTEND;VALUE=DATE:${nextDateStr}`;
+  } else {
+    const start = event.startTime.replace(':', '') + '00';
+    const end = event.endTime.replace(':', '') + '00';
+    dtStartLine = `DTSTART:${cleanStartDate}T${start}`;
+    dtEndLine = `DTEND:${cleanEndDate}T${end}`;
+  }
 
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Oakridge K-5 PTA Hub//EN',
+    'PRODID:-//TCPC K5 PTA Hub//EN',
     'BEGIN:VEVENT',
-    `UID:${event.id}@oakridgek5pta.org`,
-    `DTSTART:${cleanDate}T${start}`,
-    `DTEND:${cleanDate}T${end}`,
+    `UID:${event.id}@tcpck5pta.org`,
+    dtStartLine,
+    dtEndLine,
     `SUMMARY:${escapeICS(event.title)}`,
     `LOCATION:${escapeICS(event.location)}`,
     `DESCRIPTION:${escapeICS(event.description)}`,
@@ -111,3 +209,4 @@ export function downloadCSV(filename: string, headers: string[], rows: (string |
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+

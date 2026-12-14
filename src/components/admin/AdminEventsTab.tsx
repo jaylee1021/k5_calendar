@@ -4,40 +4,68 @@ import {
   CheckCircle2,
   ClipboardList,
   Edit3,
+  Plus,
+  Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { usePTA } from '../../context/PTAContext';
 import {
   ALL_GRADES,
-  EVENT_CATEGORY_META,
+  CATEGORY_COLOR_PRESETS,
   type EventCategory,
   type GradeLevel,
   type PTAEvent,
 } from '../../types';
-import { formatDateLong, formatGrades, formatTime } from '../../utils/format';
+import {
+  formatEventDateRange,
+  formatEventTimeShort,
+  formatGrades,
+  isMultiDayEvent,
+} from '../../utils/format';
 
 interface AdminEventsTabProps {
   onOpenFormBuilderForEvent: (eventId: string) => void;
 }
 
+const ADD_NEW_CATEGORY_VALUE = '__add_new_category__';
+
 const emptyEventForm = {
   title: '',
+  isMultiDay: false,
   date: '2026-12-22',
+  endDate: '2026-12-22',
+  allDay: false,
   startTime: '18:00',
   endTime: '19:30',
   location: '',
-  category: 'family-night' as EventCategory,
+  category: '' as EventCategory,
   grades: [...ALL_GRADES] as GradeLevel[],
   organizer: '',
   description: '',
 };
 
 export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProps) {
-  const { events, addEvent, updateEvent, deleteEvent, getFormByEventId } = usePTA();
+  const {
+    events,
+    eventCategories,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    addEventCategory,
+    getCategoryMeta,
+    getFormByEventId,
+  } = usePTA();
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formState, setFormState] = useState(emptyEventForm);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Add New Category modal state
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryColorId, setNewCategoryColorId] = useState(CATEGORY_COLOR_PRESETS[0].id);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
 
   const toggleGrade = (grade: GradeLevel) => {
     setFormState((prev) => {
@@ -53,39 +81,57 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
     setFormState((prev) => ({ ...prev, grades: [...ALL_GRADES] }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formState.title.trim() || !formState.date || !formState.location.trim()) return;
+    if (!formState.title.trim() || !formState.date || !formState.location.trim() || !formState.category) return;
 
-    const payload = {
-      ...formState,
+    const effectiveEndDate =
+      formState.isMultiDay && formState.endDate && formState.endDate > formState.date
+        ? formState.endDate
+        : undefined;
+
+    const payload: Omit<PTAEvent, 'id'> = {
       title: formState.title.trim(),
+      date: formState.date,
+      endDate: effectiveEndDate,
+      allDay: formState.allDay,
+      startTime: formState.startTime,
+      endTime: formState.endTime,
       location: formState.location.trim(),
+      category: formState.category,
       organizer: formState.organizer.trim() || 'PTA Board',
       description: formState.description.trim(),
       grades: formState.grades.length > 0 ? formState.grades : [...ALL_GRADES],
     };
 
-    if (editingId) {
-      updateEvent(editingId, payload);
-      setToast(`Updated "${payload.title}" on the calendar.`);
-      setEditingId(null);
-    } else {
-      addEvent(payload);
-      setToast(`Added "${payload.title}" to the PTA calendar.`);
-    }
+    try {
+      if (editingId) {
+        await updateEvent(editingId, payload);
+        setToast(`Updated "${payload.title}" on the calendar.`);
+        setEditingId(null);
+      } else {
+        await addEvent(payload);
+        setToast(`Added "${payload.title}" to the PTA calendar.`);
+      }
 
-    setFormState(emptyEventForm);
-    setTimeout(() => setToast(null), 4000);
+      setFormState(emptyEventForm);
+      setTimeout(() => setToast(null), 4000);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Failed to save event.');
+    }
   };
 
   const startEdit = (evt: PTAEvent) => {
+    const multiDay = isMultiDayEvent(evt);
     setEditingId(evt.id);
     setFormState({
       title: evt.title,
+      isMultiDay: multiDay,
       date: evt.date,
-      startTime: evt.startTime,
-      endTime: evt.endTime,
+      endDate: multiDay && evt.endDate ? evt.endDate : evt.date,
+      allDay: Boolean(evt.allDay),
+      startTime: evt.startTime || '18:00',
+      endTime: evt.endTime || '19:30',
       location: evt.location,
       category: evt.category,
       grades: [...evt.grades],
@@ -100,18 +146,59 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
     setFormState(emptyEventForm);
   };
 
-  const handleDelete = (evt: PTAEvent) => {
+  const handleDelete = async (evt: PTAEvent) => {
     if (
       window.confirm(
         `Delete "${evt.title}"? This will also remove any attached sign-up form and responses.`
       )
     ) {
-      deleteEvent(evt.id);
+      await deleteEvent(evt.id);
       if (editingId === evt.id) cancelEdit();
       setToast(`Deleted "${evt.title}".`);
       setTimeout(() => setToast(null), 3500);
     }
   };
+
+  const openCategoryModal = () => {
+    setNewCategoryName('');
+    setNewCategoryColorId(CATEGORY_COLOR_PRESETS[0].id);
+    setCategoryError(null);
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleCategorySelectChange = (value: string) => {
+    if (value === ADD_NEW_CATEGORY_VALUE) {
+      openCategoryModal();
+      return;
+    }
+    setFormState({ ...formState, category: value });
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) {
+      setCategoryError('Please enter a category name.');
+      return;
+    }
+    if (eventCategories.some((c) => c.label.toLowerCase() === trimmed.toLowerCase())) {
+      setCategoryError('A category with that name already exists.');
+      return;
+    }
+    try {
+      const created = await addEventCategory(trimmed, newCategoryColorId);
+      setFormState((prev) => ({ ...prev, category: created.id }));
+      setIsCategoryModalOpen(false);
+      setToast(`Added new category "${created.label}".`);
+      setTimeout(() => setToast(null), 3500);
+    } catch (err) {
+      setCategoryError(err instanceof Error ? err.message : 'Unable to save category.');
+    }
+  };
+
+  const selectedColorPreset =
+    CATEGORY_COLOR_PRESETS.find((p) => p.id === newCategoryColorId) ??
+    CATEGORY_COLOR_PRESETS[0];
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -156,29 +243,121 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-1">
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-700">
                   Date <span className="text-rose-600">*</span>
                 </label>
+                <div className="inline-flex rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        isMultiDay: false,
+                        endDate: prev.date,
+                      }))
+                    }
+                    className={`rounded-md px-2.5 py-1 font-bold transition ${
+                      !formState.isMultiDay
+                        ? 'bg-teal-700 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Single day
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        isMultiDay: true,
+                        endDate:
+                          prev.endDate && prev.endDate >= prev.date
+                            ? prev.endDate
+                            : prev.date,
+                      }))
+                    }
+                    className={`rounded-md px-2.5 py-1 font-bold transition ${
+                      formState.isMultiDay
+                        ? 'bg-teal-700 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Multiple days
+                  </button>
+                </div>
+              </div>
+
+              {formState.isMultiDay ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                      From
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={formState.date}
+                      onChange={(e) => {
+                        const nextStart = e.target.value;
+                        setFormState((prev) => ({
+                          ...prev,
+                          date: nextStart,
+                          endDate:
+                            prev.endDate && prev.endDate >= nextStart
+                              ? prev.endDate
+                              : nextStart,
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                      To
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={formState.date}
+                      value={formState.endDate}
+                      onChange={(e) =>
+                        setFormState((prev) => ({ ...prev, endDate: e.target.value }))
+                      }
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                    />
+                  </div>
+                </div>
+              ) : (
                 <input
                   type="date"
                   required
                   value={formState.date}
-                  onChange={(e) => setFormState({ ...formState, date: e.target.value })}
+                  onChange={(e) =>
+                    setFormState((prev) => ({
+                      ...prev,
+                      date: e.target.value,
+                      endDate: e.target.value,
+                    }))
+                  }
                   className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
                 />
-              </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Start Time
                 </label>
                 <input
                   type="time"
-                  required
+                  required={!formState.allDay}
+                  disabled={formState.allDay}
                   value={formState.startTime}
                   onChange={(e) => setFormState({ ...formState, startTime: e.target.value })}
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 disabled:cursor-not-allowed disabled:bg-[#F4F0E8] disabled:text-slate-400"
                 />
               </div>
               <div>
@@ -187,11 +366,29 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 </label>
                 <input
                   type="time"
-                  required
+                  required={!formState.allDay}
+                  disabled={formState.allDay}
                   value={formState.endTime}
                   onChange={(e) => setFormState({ ...formState, endTime: e.target.value })}
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 disabled:cursor-not-allowed disabled:bg-[#F4F0E8] disabled:text-slate-400"
                 />
+              </div>
+              <div>
+                <label
+                  className={`flex h-[38px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold transition ${
+                    formState.allDay
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-[#D6CFC2] bg-[#FAF8F4] text-slate-700 hover:bg-[#EFEAE0]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={formState.allDay}
+                    onChange={(e) => setFormState({ ...formState, allDay: e.target.checked })}
+                    className="h-4 w-4 rounded accent-teal-700"
+                  />
+                  <span>All day</span>
+                </label>
               </div>
             </div>
 
@@ -211,20 +408,23 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Category
+                  Category <span className="text-rose-600">*</span>
                 </label>
                 <select
+                  required
                   value={formState.category}
-                  onChange={(e) =>
-                    setFormState({ ...formState, category: e.target.value as EventCategory })
-                  }
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                  onChange={(e) => handleCategorySelectChange(e.target.value)}
+                  className={`w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 ${
+                    formState.category ? 'text-slate-900' : 'text-slate-500'
+                  }`}
                 >
-                  {(Object.keys(EVENT_CATEGORY_META) as EventCategory[]).map((cat) => (
-                    <option key={cat} value={cat}>
-                      {EVENT_CATEGORY_META[cat].label}
+                  <option value="">Choose...</option>
+                  {eventCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label}
                     </option>
                   ))}
+                  <option value={ADD_NEW_CATEGORY_VALUE}>+ Add new category...</option>
                 </select>
               </div>
             </div>
@@ -239,7 +439,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                   onClick={handleSelectAllGrades}
                   className="text-[11px] font-semibold text-teal-700 hover:underline"
                 >
-                  Select All K–5
+                  Select All K5
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -315,7 +515,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
 
           <div className="mt-4 space-y-3">
             {events.map((evt) => {
-              const meta = EVENT_CATEGORY_META[evt.category];
+              const meta = getCategoryMeta(evt.category);
               const existingForm = getFormByEventId(evt.id);
 
               return (
@@ -331,7 +531,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                         {meta.label}
                       </span>
                       <span className="text-xs font-semibold text-slate-500">
-                        {formatDateLong(evt.date)} · {formatTime(evt.startTime)}
+                        {formatEventDateRange(evt)} · {formatEventTimeShort(evt)}
                       </span>
                     </div>
                     <div className="mt-1 truncate font-display text-base font-bold text-slate-900">
@@ -378,6 +578,127 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
           </div>
         </div>
       </div>
+
+      {/* Add New Category Modal */}
+      {isCategoryModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+          onClick={() => setIsCategoryModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-category-modal-title"
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-5 py-4">
+              <h3
+                id="add-category-modal-title"
+                className="flex items-center gap-2 font-display text-lg font-bold text-slate-900"
+              >
+                <Tag className="h-4 w-4 text-teal-700" />
+                Add New Event Category
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-[#EFEAE0] hover:text-slate-700"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCategory} className="space-y-4 p-5">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Category Name <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={newCategoryName}
+                  onChange={(e) => {
+                    setNewCategoryName(e.target.value);
+                    setCategoryError(null);
+                  }}
+                  placeholder="e.g., Field Trip, Sports Day, Art Show"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-slate-700">
+                  Badge Color
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {CATEGORY_COLOR_PRESETS.map((preset) => {
+                    const isSelected = preset.id === newCategoryColorId;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setNewCategoryColorId(preset.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                          isSelected
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : `${preset.bg} ${preset.text} ${preset.border} hover:opacity-85`
+                        }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            isSelected ? 'bg-white' : preset.dot
+                          }`}
+                        />
+                        {preset.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Live Badge Preview */}
+              <div className="rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] px-4 py-3">
+                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Calendar Badge Preview
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${selectedColorPreset.bg} ${selectedColorPreset.text} ${selectedColorPreset.border}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${selectedColorPreset.dot}`} />
+                  {newCategoryName.trim() || 'New Category'}
+                </span>
+              </div>
+
+              {categoryError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                  {categoryError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 border-t border-[#EFEAE0] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(false)}
+                  className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-[#EFEAE0]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-teal-800"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+

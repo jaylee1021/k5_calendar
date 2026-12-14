@@ -13,12 +13,18 @@ import {
 import { usePTA } from '../context/PTAContext';
 import {
   ALL_GRADES,
-  EVENT_CATEGORY_META,
   type EventCategory,
   type GradeLevel,
   type PTAEvent,
 } from '../types';
-import { formatDateLong, formatGrades, formatTime } from '../utils/format';
+import {
+  formatEventDateRange,
+  formatEventTimeRange,
+  formatEventTimeShort,
+  formatGrades,
+  getEventDateSpan,
+  getEventEndDate,
+} from '../utils/format';
 import { EventDetailModal } from './EventDetailModal';
 
 interface CalendarViewProps {
@@ -34,7 +40,7 @@ export function CalendarView({
   onGoToAdminEvents,
   onCreateFormInAdmin,
 }: CalendarViewProps) {
-  const { events, signUpForms } = usePTA();
+  const { events, eventCategories, getCategoryMeta, signUpForms } = usePTA();
 
   const today = new Date();
   const [viewYear, setViewYear] = useState(today.getFullYear());
@@ -109,10 +115,16 @@ export function CalendarView({
   }, [viewYear, viewMonth]);
 
   const eventsByDate = useMemo(() => {
-    const map: Record<string, PTAEvent[]> = {};
+    const map: Record<
+      string,
+      { event: PTAEvent; dayIndex: number; totalDays: number }[]
+    > = {};
     for (const evt of filteredEvents) {
-      if (!map[evt.date]) map[evt.date] = [];
-      map[evt.date].push(evt);
+      const span = getEventDateSpan(evt);
+      span.forEach((dateStr, idx) => {
+        if (!map[dateStr]) map[dateStr] = [];
+        map[dateStr].push({ event: evt, dayIndex: idx + 1, totalDays: span.length });
+      });
     }
     return map;
   }, [filteredEvents]);
@@ -121,8 +133,12 @@ export function CalendarView({
 
   const upcomingEvents = useMemo(() => {
     return filteredEvents
-      .filter((e) => e.date >= todayStr)
-      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+      .filter((e) => getEventEndDate(e) >= todayStr)
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          (a.allDay ? '' : a.startTime).localeCompare(b.allDay ? '' : b.startTime)
+      );
   }, [filteredEvents, todayStr]);
 
   const handlePrevMonth = () => {
@@ -219,14 +235,13 @@ export function CalendarView({
           >
             All
           </button>
-          {(Object.keys(EVENT_CATEGORY_META) as EventCategory[]).map((cat) => {
-            const meta = EVENT_CATEGORY_META[cat];
-            const active = categoryFilter === cat;
+          {eventCategories.map((meta) => {
+            const active = categoryFilter === meta.id;
             return (
               <button
-                key={cat}
+                key={meta.id}
                 type="button"
-                onClick={() => setCategoryFilter(cat)}
+                onClick={() => setCategoryFilter(meta.id)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
                   active
                     ? 'border-slate-900 bg-slate-900 text-white'
@@ -253,7 +268,7 @@ export function CalendarView({
                 : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
             }`}
           >
-            K–5
+            K5
           </button>
           {ALL_GRADES.map((g) => (
             <button
@@ -351,12 +366,12 @@ export function CalendarView({
                       </div>
 
                       <div className="space-y-1">
-                        {dayEvents.map((evt) => {
-                          const meta = EVENT_CATEGORY_META[evt.category];
+                        {dayEvents.map(({ event: evt, dayIndex, totalDays }) => {
+                          const meta = getCategoryMeta(evt.category);
                           const hasOpenForm = formEventIds.has(evt.id);
                           return (
                             <button
-                              key={evt.id}
+                              key={`${evt.id}-${cell.dateStr}`}
                               type="button"
                               onClick={() => setSelectedEvent(evt)}
                               className={`group block w-full rounded-lg border px-2 py-1 text-left text-[11px] font-semibold transition hover:shadow-xs ${meta.bg} ${meta.text} ${meta.border}`}
@@ -370,8 +385,13 @@ export function CalendarView({
                                   />
                                 )}
                               </div>
-                              <div className="mt-0.5 text-[10px] font-medium opacity-75">
-                                {formatTime(evt.startTime)}
+                              <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px] font-medium opacity-75">
+                                <span>{formatEventTimeShort(evt)}</span>
+                                {totalDays > 1 && (
+                                  <span className="shrink-0 font-bold">
+                                    Day {dayIndex}/{totalDays}
+                                  </span>
+                                )}
                               </div>
                             </button>
                           );
@@ -396,7 +416,7 @@ export function CalendarView({
                 </div>
               ) : (
                 filteredEvents.map((evt) => {
-                  const meta = EVENT_CATEGORY_META[evt.category];
+                  const meta = getCategoryMeta(evt.category);
                   const hasOpenForm = formEventIds.has(evt.id);
                   return (
                     <div
@@ -431,11 +451,11 @@ export function CalendarView({
                         <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-500">
                           <span className="inline-flex items-center gap-1">
                             <CalendarDays className="h-3.5 w-3.5 text-teal-700" />
-                            {formatDateLong(evt.date)}
+                            {formatEventDateRange(evt)}
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3.5 w-3.5 text-teal-700" />
-                            {formatTime(evt.startTime)} – {formatTime(evt.endTime)}
+                            {formatEventTimeRange(evt)}
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <MapPin className="h-3.5 w-3.5 text-teal-700" />
@@ -478,7 +498,7 @@ export function CalendarView({
 
               <div className="mt-4 space-y-3">
                 {upcomingEvents.slice(0, 5).map((evt) => {
-                  const meta = EVENT_CATEGORY_META[evt.category];
+                  const meta = getCategoryMeta(evt.category);
                   const hasOpenForm = formEventIds.has(evt.id);
                   return (
                     <button
@@ -489,7 +509,7 @@ export function CalendarView({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wide text-teal-700">
-                          {formatDateLong(evt.date)}
+                          {formatEventDateRange(evt)}
                         </span>
                         <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
                       </div>
@@ -497,7 +517,7 @@ export function CalendarView({
                         {evt.title}
                       </div>
                       <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
-                        <span>{formatTime(evt.startTime)}</span>
+                        <span>{formatEventTimeShort(evt)}</span>
                         {hasOpenForm && (
                           <span className="inline-flex items-center gap-1 font-semibold text-teal-700">
                             <ClipboardCheck className="h-3 w-3" />
@@ -535,3 +555,4 @@ function toISODate(date: Date): string {
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+

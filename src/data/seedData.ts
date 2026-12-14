@@ -12,13 +12,14 @@ export const SEED_EVENTS: PTAEvent[] = [
     id: 'evt-winter-fair',
     title: 'Winter Book Fair & Cocoa Social',
     date: '2026-12-15',
+    endDate: '2026-12-17',
     startTime: '15:30',
     endTime: '19:00',
     location: 'School Library & Courtyard',
     category: 'fundraiser',
     grades: ALL_GRADES,
     description:
-      'Browse hundreds of K–5 picture books, early readers, and chapter books! Warm cocoa and cookies served in the courtyard. 25% of all sales go straight to classroom libraries.',
+      'Browse hundreds of K5 picture books, early readers, and chapter books! Warm cocoa and cookies served in the courtyard. 25% of all sales go straight to classroom libraries.',
     organizer: 'Maya Lin (Book Fair Chair)',
   },
   {
@@ -38,9 +39,10 @@ export const SEED_EVENTS: PTAEvent[] = [
     id: 'evt-pajama-day',
     title: 'Cozy Pajama & Read-In Spirit Day',
     date: '2026-12-18',
+    allDay: true,
     startTime: '08:15',
     endTime: '14:45',
-    location: 'All K–5 Classrooms',
+    location: 'All K5 Classrooms',
     category: 'spirit-day',
     grades: ALL_GRADES,
     description:
@@ -57,12 +59,12 @@ export const SEED_EVENTS: PTAEvent[] = [
     category: 'volunteer',
     grades: ALL_GRADES,
     description:
-      'Help us spoil our amazing Oakridge teachers and staff before winter break with homemade or store-bought treats, coffee, and thank-you notes.',
+      'Help us spoil our amazing TCPC teachers and staff before winter break with homemade or store-bought treats, coffee, and thank-you notes.',
     organizer: 'Priya Nair (Hospitality Lead)',
   },
   {
     id: 'evt-stem-night',
-    title: 'K–5 Family STEM & Robotics Night',
+    title: 'K5 Family STEM & Robotics Night',
     date: '2027-01-14',
     startTime: '17:30',
     endTime: '19:30',
@@ -79,7 +81,7 @@ export const SEED_EVENTS: PTAEvent[] = [
     date: '2027-01-22',
     startTime: '18:00',
     endTime: '20:30',
-    location: 'Oakridge Gymnasium',
+    location: 'TCPC Gymnasium',
     category: 'family-night',
     grades: ALL_GRADES,
     description:
@@ -105,7 +107,7 @@ export const SEED_EVENTS: PTAEvent[] = [
     date: '2027-01-30',
     startTime: '09:00',
     endTime: '12:00',
-    location: 'Oakridge Learning Garden',
+    location: 'TCPC Learning Garden',
     category: 'volunteer',
     grades: ['K', '1st', '2nd', '3rd', '4th', '5th'],
     description:
@@ -213,7 +215,7 @@ export const SEED_SIGNUP_FORMS: SignUpForm[] = [
     fields: [
       {
         id: 'fld-stem-kids',
-        label: 'Number of K–5 students attending',
+        label: 'Number of K5 students attending',
         type: 'number',
         required: true,
         placeholder: '1',
@@ -351,7 +353,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   {
     id: 'txn-3',
     date: '2026-09-29',
-    description: 'Spirit Wear Screen Printing Invoice (Oakridge Tees)',
+    description: 'Spirit Wear Screen Printing Invoice (TCPC Tees)',
     type: 'expense',
     category: 'Spirit Wear',
     amount: 940.0,
@@ -372,7 +374,7 @@ export const SEED_TRANSACTIONS: FinanceTransaction[] = [
   {
     id: 'txn-5',
     date: '2026-10-24',
-    description: 'K–5 Classroom Supply Mini-Grants (18 Teachers)',
+    description: 'K5 Classroom Supply Mini-Grants (18 Teachers)',
     type: 'expense',
     category: 'Classroom Grants',
     amount: 3600.0,
@@ -470,3 +472,4 @@ export const SEED_FINANCE_SETTINGS: FinanceSettings = {
     'Operations & Supplies': 900,
   },
 };
+

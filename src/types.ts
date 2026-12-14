@@ -2,18 +2,14 @@ export type GradeLevel = 'K' | '1st' | '2nd' | '3rd' | '4th' | '5th';
 
 export const ALL_GRADES: GradeLevel[] = ['K', '1st', '2nd', '3rd', '4th', '5th'];
 
-export type EventCategory =
-  | 'fundraiser'
-  | 'family-night'
-  | 'volunteer'
-  | 'meeting'
-  | 'spirit-day'
-  | 'academic';
+export type EventCategory = string;
 
 export interface PTAEvent {
   id: string;
   title: string;
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (start / From date)
+  endDate?: string; // YYYY-MM-DD (optional To date for multi-day events)
+  allDay?: boolean;
   startTime: string; // HH:mm
   endTime: string; // HH:mm
   location: string;
@@ -132,47 +128,88 @@ export interface EventCategoryMeta {
   dot: string;
 }
 
-export const EVENT_CATEGORY_META: Record<EventCategory, EventCategoryMeta> = {
-  fundraiser: {
+export interface EventCategoryItem extends EventCategoryMeta {
+  id: string;
+}
+
+export interface CategoryColorPreset {
+  id: string;
+  name: string;
+  bg: string;
+  text: string;
+  border: string;
+  dot: string;
+}
+
+export const CATEGORY_COLOR_PRESETS: CategoryColorPreset[] = [
+  { id: 'sky', name: 'Sky', bg: 'bg-sky-50', text: 'text-sky-800', border: 'border-sky-200', dot: 'bg-sky-500' },
+  { id: 'amber', name: 'Amber', bg: 'bg-amber-50', text: 'text-amber-800', border: 'border-amber-200', dot: 'bg-amber-500' },
+  { id: 'rose', name: 'Rose', bg: 'bg-rose-50', text: 'text-rose-800', border: 'border-rose-200', dot: 'bg-rose-500' },
+  { id: 'teal', name: 'Teal', bg: 'bg-teal-50', text: 'text-teal-800', border: 'border-teal-200', dot: 'bg-teal-600' },
+  { id: 'indigo', name: 'Indigo', bg: 'bg-indigo-50', text: 'text-indigo-800', border: 'border-indigo-200', dot: 'bg-indigo-500' },
+  { id: 'purple', name: 'Purple', bg: 'bg-purple-50', text: 'text-purple-800', border: 'border-purple-200', dot: 'bg-purple-500' },
+  { id: 'emerald', name: 'Emerald', bg: 'bg-emerald-50', text: 'text-emerald-800', border: 'border-emerald-200', dot: 'bg-emerald-600' },
+  { id: 'orange', name: 'Orange', bg: 'bg-orange-50', text: 'text-orange-800', border: 'border-orange-200', dot: 'bg-orange-500' },
+  { id: 'pink', name: 'Pink', bg: 'bg-pink-50', text: 'text-pink-800', border: 'border-pink-200', dot: 'bg-pink-500' },
+  { id: 'slate', name: 'Slate', bg: 'bg-slate-100', text: 'text-slate-800', border: 'border-slate-300', dot: 'bg-slate-600' },
+];
+
+export const DEFAULT_EVENT_CATEGORIES: EventCategoryItem[] = [
+  {
+    id: 'fundraiser',
     label: 'Fundraiser',
     bg: 'bg-amber-50',
     text: 'text-amber-800',
     border: 'border-amber-200',
     dot: 'bg-amber-500',
   },
-  'family-night': {
+  {
+    id: 'family-night',
     label: 'Family Night',
     bg: 'bg-rose-50',
     text: 'text-rose-800',
     border: 'border-rose-200',
     dot: 'bg-rose-500',
   },
-  volunteer: {
+  {
+    id: 'volunteer',
     label: 'Volunteer',
     bg: 'bg-teal-50',
     text: 'text-teal-800',
     border: 'border-teal-200',
     dot: 'bg-teal-600',
   },
-  meeting: {
+  {
+    id: 'meeting',
     label: 'PTA Meeting',
     bg: 'bg-indigo-50',
     text: 'text-indigo-800',
     border: 'border-indigo-200',
     dot: 'bg-indigo-500',
   },
-  'spirit-day': {
+  {
+    id: 'spirit-day',
     label: 'Spirit Day',
     bg: 'bg-purple-50',
     text: 'text-purple-800',
     border: 'border-purple-200',
     dot: 'bg-purple-500',
   },
-  academic: {
+  {
+    id: 'academic',
     label: 'Academic & STEM',
     bg: 'bg-emerald-50',
     text: 'text-emerald-800',
     border: 'border-emerald-200',
     dot: 'bg-emerald-600',
   },
+];
+
+export const FALLBACK_CATEGORY_META: EventCategoryMeta = {
+  label: 'General',
+  bg: 'bg-slate-100',
+  text: 'text-slate-800',
+  border: 'border-slate-300',
+  dot: 'bg-slate-500',
 };
+
