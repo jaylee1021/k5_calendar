@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tcpc-k5",
+  "compatibility_date": "2026-12-13",
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tcpc-k5-pta-db",
+      "database_id": "83830cd6-146d-47d2-a92c-8e9615eeb652",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "APP_ENV": "production"
+  }
+}

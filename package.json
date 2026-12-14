@@ -1,25 +1,33 @@
 {
-  "name": "k5-pta-hub",
+  "name": "tcpc-k5",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:pages": "wrangler pages dev -- npm run dev",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:migrate:local": "wrangler d1 migrations apply tcpc-k5-pta-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply tcpc-k5-pta-db --remote",
+    "deploy": "npm run build && wrangler pages deploy dist --project-name=tcpc-k5"
   },
   "dependencies": {
+    "hono": "^4.7.10",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250525.0",
     "@tailwindcss/vite": "^4.1.7",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.4",
     "@vitejs/plugin-react": "^4.5.0",
     "tailwindcss": "^4.1.7",
     "typescript": "~5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "wrangler": "^4.16.1"
   }
 }
+
