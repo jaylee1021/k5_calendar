@@ -79,9 +79,14 @@ export function AdminPortal({
     return (
       <div className="mx-auto max-w-md py-10">
         <div className="overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-sm">
-          <div className="border-b border-slate-800 bg-slate-900 px-6 py-6 text-white">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300">
-              <Lock className="h-5 w-5" />
+          <div className="border-b border-brand-800 bg-brand-900 px-6 py-6 text-white">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white p-1 shadow-xs">
+                <img src="/logo.png" alt="TCPC K5 PTA logo" className="h-full w-full object-contain" />
+              </div>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold-400/20 text-gold-300">
+                <Lock className="h-5 w-5" />
+              </div>
             </div>
             <h1 className="mt-3 font-display text-2xl font-bold">
               PTA Board Admin Sign-In
@@ -108,7 +113,7 @@ export function AdminPortal({
                     setLoginError(null);
                   }}
                   placeholder="Enter admin passcode"
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                 />
               </div>
             </div>
@@ -134,7 +139,7 @@ export function AdminPortal({
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800 disabled:opacity-60"
+              className="w-full rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800 disabled:opacity-60"
             >
               {isLoggingIn ? 'Verifying...' : 'Unlock Admin Portal'}
             </button>
@@ -168,11 +173,11 @@ export function AdminPortal({
   return (
     <div className="space-y-6">
       {/* Admin Header */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-sm">
+      <div className="rounded-2xl border border-brand-800 bg-brand-900 p-6 text-white shadow-sm">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-400/20 px-3 py-1 text-xs font-bold text-gold-300">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 PTA Board Admin Workspace
               </span>
@@ -233,7 +238,7 @@ export function AdminPortal({
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                   isActive
-                    ? 'bg-teal-600 text-white shadow-sm'
+                    ? 'bg-gold-400 text-brand-900 shadow-sm'
                     : 'bg-white/10 text-slate-200 hover:bg-white/15'
                 }`}
               >
@@ -241,7 +246,7 @@ export function AdminPortal({
                 {tab.label}
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-white/10 text-slate-300'
+                    isActive ? 'bg-brand-900/15 text-brand-900' : 'bg-white/10 text-slate-300'
                   }`}
                 >
                   {tab.count}

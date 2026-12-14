@@ -325,7 +325,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
           <select
             value={selectedEventId}
             onChange={(e) => setSelectedEventId(e.target.value)}
-            className="w-full max-w-xl rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-teal-600"
+            className="w-full max-w-xl rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-brand-600"
           >
             {events.map((evt) => {
               const hasForm = signUpForms.some((f) => f.eventId === evt.id);
@@ -352,7 +352,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
             onClick={applyRsvpTemplate}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
           >
-            <Sparkles className="h-3.5 w-3.5 text-teal-600" />
+            <Sparkles className="h-3.5 w-3.5 text-brand-600" />
             Family RSVP Preset
           </button>
           <button
@@ -394,7 +394,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                   type="checkbox"
                   checked={isOpen}
                   onChange={(e) => setIsOpen(e.target.checked)}
-                  className="h-4 w-4 accent-teal-700"
+                  className="h-4 w-4 accent-brand-700"
                 />
                 Accepting Sign-Ups (Open)
               </label>
@@ -411,7 +411,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Movie Night Volunteer Sign-Up"
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-600"
                 />
               </div>
               <div>
@@ -422,7 +422,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                   type="date"
                   value={deadline}
                   onChange={(e) => setDeadline(e.target.value)}
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-brand-600"
                 />
               </div>
             </div>
@@ -436,7 +436,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Explain what volunteers or attendees should expect..."
-                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-600"
               />
             </div>
           </div>
@@ -455,7 +455,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
               <button
                 type="button"
                 onClick={addSlot}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-teal-700 ring-1 ring-teal-200 hover:bg-teal-50"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Slot
@@ -530,7 +530,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
               <button
                 type="button"
                 onClick={addField}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-teal-700 ring-1 ring-teal-200 hover:bg-teal-50"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Question
@@ -576,7 +576,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                           type="checkbox"
                           checked={field.required}
                           onChange={(e) => updateField(field.id, { required: e.target.checked })}
-                          className="accent-teal-700"
+                          className="accent-brand-700"
                         />
                         Required
                       </label>
@@ -665,7 +665,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
             )}
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800"
             >
               <ClipboardCheck className="h-4 w-4" />
               {existingForm ? 'Save Sign-Up Form' : 'Publish Sign-Up Form'}
@@ -676,8 +676,8 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
         {/* Optional Live Preview Panel */}
         {showPreview && (
           <div className="lg:col-span-5">
-            <div className="sticky top-24 rounded-2xl border-2 border-dashed border-teal-300 bg-white p-5 shadow-xs">
-              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-800">
+            <div className="sticky top-24 rounded-2xl border-2 border-dashed border-brand-300 bg-white p-5 shadow-xs">
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-800">
                 <Eye className="h-3 w-3" />
                 Parent View Preview
               </div>
@@ -759,7 +759,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
         <div className="overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEAE0] bg-[#FAF8F4] px-6 py-4">
             <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-teal-700" />
+              <Users className="h-5 w-5 text-brand-700" />
               <div>
                 <h3 className="font-display text-lg font-bold text-slate-900">
                   Submitted Sign-Ups ({eventSubmissions.length})
@@ -811,7 +811,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                         </td>
                         {existingForm.slots.length > 0 && (
                           <td className="px-5 py-3">
-                            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 font-semibold text-teal-800">
+                            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800">
                               {slot?.label ?? '—'}
                             </span>
                           </td>

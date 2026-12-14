@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand-50: #eef5fc;
+  --color-brand-100: #d9e8f8;
+  --color-brand-200: #b5d2f2;
+  --color-brand-300: #7fb0e7;
+  --color-brand-400: #4788d6;
+  --color-brand-500: #1f64b8;
+  --color-brand-600: #114c94;
+  --color-brand-700: #0b3b75;
+  --color-brand-800: #082e5c;
+  --color-brand-900: #062245;
+
+  --color-gold-50: #fff9eb;
+  --color-gold-100: #ffefc4;
+  --color-gold-300: #ffd06b;
+  --color-gold-400: #ffb42e;
+  --color-gold-500: #f29d18;
+
+  --color-coral-400: #ff8a4c;
+  --color-coral-500: #f57530;
+}
+
 @layer base {
   :root {
     --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -9,7 +31,7 @@
   body {
     font-family: var(--font-sans);
     background-color: #faf8f4;
-    color: #1e293b;
+    color: #16243b;
   }
 
   h1, h2, h3, .font-display {
@@ -32,4 +54,3 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #b8afa0;
 }
-

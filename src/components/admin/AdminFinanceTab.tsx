@@ -144,7 +144,7 @@ export function AdminFinanceTab() {
           <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-display text-xl font-bold text-slate-900">
-                <DollarSign className="h-5 w-5 text-teal-700" />
+                <DollarSign className="h-5 w-5 text-brand-700" />
                 {editingId ? 'Edit Transaction' : 'Record Finance Entry'}
               </h2>
               {editingId && (
@@ -198,7 +198,7 @@ export function AdminFinanceTab() {
                     required
                     value={txnForm.date}
                     onChange={(e) => setTxnForm({ ...txnForm, date: e.target.value })}
-                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-brand-600"
                   />
                 </div>
                 <div>
@@ -213,7 +213,7 @@ export function AdminFinanceTab() {
                     value={txnForm.amount}
                     onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })}
                     placeholder="0.00"
-                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm font-bold outline-none focus:border-teal-600"
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm font-bold outline-none focus:border-brand-600"
                   />
                 </div>
               </div>
@@ -228,7 +228,7 @@ export function AdminFinanceTab() {
                   value={txnForm.description}
                   onChange={(e) => setTxnForm({ ...txnForm, description: e.target.value })}
                   placeholder="e.g., Book Fair Proceeds or 3rd Grade Art Supplies"
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-600"
                 />
               </div>
 
@@ -242,7 +242,7 @@ export function AdminFinanceTab() {
                     onChange={(e) =>
                       setTxnForm({ ...txnForm, category: e.target.value as FinanceCategory })
                     }
-                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-600"
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-brand-600"
                   >
                     {FINANCE_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -260,7 +260,7 @@ export function AdminFinanceTab() {
                     onChange={(e) =>
                       setTxnForm({ ...txnForm, paymentMethod: e.target.value as PaymentMethod })
                     }
-                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-600"
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-brand-600"
                   >
                     {PAYMENT_METHODS.map((pm) => (
                       <option key={pm} value={pm}>
@@ -279,7 +279,7 @@ export function AdminFinanceTab() {
                   <select
                     value={txnForm.eventId}
                     onChange={(e) => setTxnForm({ ...txnForm, eventId: e.target.value })}
-                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs outline-none focus:border-brand-600"
                   >
                     <option value="">None</option>
                     {events.map((evt) => (
@@ -301,7 +301,7 @@ export function AdminFinanceTab() {
                         status: e.target.value as 'cleared' | 'pending',
                       })
                     }
-                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-600"
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-brand-600"
                   >
                     <option value="cleared">Cleared</option>
                     <option value="pending">Pending</option>
@@ -318,13 +318,13 @@ export function AdminFinanceTab() {
                   value={txnForm.notes}
                   onChange={(e) => setTxnForm({ ...txnForm, notes: e.target.value })}
                   placeholder="Optional check # or breakdown"
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-600"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
+                className="w-full rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800"
               >
                 {editingId ? 'Save Transaction Changes' : 'Add to Finance Ledger'}
               </button>
@@ -424,7 +424,7 @@ export function AdminFinanceTab() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Settings2 className="h-5 w-5 text-teal-700" />
+            <Settings2 className="h-5 w-5 text-brand-700" />
             <div>
               <h3 className="font-display text-lg font-bold text-slate-900">
                 Fiscal Year Goal & Category Budgets

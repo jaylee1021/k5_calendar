@@ -207,7 +207,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-xl font-bold text-slate-900">
-              <CalendarPlus className="h-5 w-5 text-teal-700" />
+              <CalendarPlus className="h-5 w-5 text-brand-700" />
               {editingId ? 'Edit Calendar Event' : 'Add Calendar Event'}
             </h2>
             {editingId && (
@@ -239,7 +239,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 value={formState.title}
                 onChange={(e) => setFormState({ ...formState, title: e.target.value })}
                 placeholder="e.g., Spring Art Walk & Ice Cream Social"
-                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
               />
             </div>
 
@@ -260,7 +260,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                     }
                     className={`rounded-md px-2.5 py-1 font-bold transition ${
                       !formState.isMultiDay
-                        ? 'bg-teal-700 text-white shadow-xs'
+                        ? 'bg-brand-700 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -280,7 +280,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                     }
                     className={`rounded-md px-2.5 py-1 font-bold transition ${
                       formState.isMultiDay
-                        ? 'bg-teal-700 text-white shadow-xs'
+                        ? 'bg-brand-700 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -310,7 +310,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                               : nextStart,
                         }));
                       }}
-                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
                     />
                   </div>
                   <div>
@@ -325,7 +325,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                       onChange={(e) =>
                         setFormState((prev) => ({ ...prev, endDate: e.target.value }))
                       }
-                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
                     />
                   </div>
                 </div>
@@ -341,7 +341,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                       endDate: e.target.value,
                     }))
                   }
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
                 />
               )}
             </div>
@@ -357,7 +357,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                   disabled={formState.allDay}
                   value={formState.startTime}
                   onChange={(e) => setFormState({ ...formState, startTime: e.target.value })}
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 disabled:cursor-not-allowed disabled:bg-[#F4F0E8] disabled:text-slate-400"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 disabled:cursor-not-allowed disabled:bg-[#F4F0E8] disabled:text-slate-400"
                 />
               </div>
               <div>
@@ -370,14 +370,14 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                   disabled={formState.allDay}
                   value={formState.endTime}
                   onChange={(e) => setFormState({ ...formState, endTime: e.target.value })}
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 disabled:cursor-not-allowed disabled:bg-[#F4F0E8] disabled:text-slate-400"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 disabled:cursor-not-allowed disabled:bg-[#F4F0E8] disabled:text-slate-400"
                 />
               </div>
               <div>
                 <label
                   className={`flex h-[38px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold transition ${
                     formState.allDay
-                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      ? 'border-brand-700 bg-brand-50 text-brand-900'
                       : 'border-[#D6CFC2] bg-[#FAF8F4] text-slate-700 hover:bg-[#EFEAE0]'
                   }`}
                 >
@@ -385,7 +385,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                     type="checkbox"
                     checked={formState.allDay}
                     onChange={(e) => setFormState({ ...formState, allDay: e.target.checked })}
-                    className="h-4 w-4 rounded accent-teal-700"
+                    className="h-4 w-4 rounded accent-brand-700"
                   />
                   <span>All day</span>
                 </label>
@@ -403,7 +403,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                   value={formState.location}
                   onChange={(e) => setFormState({ ...formState, location: e.target.value })}
                   placeholder="e.g., Gymnasium"
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
                 />
               </div>
               <div>
@@ -414,7 +414,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                   required
                   value={formState.category}
                   onChange={(e) => handleCategorySelectChange(e.target.value)}
-                  className={`w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 ${
+                  className={`w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 ${
                     formState.category ? 'text-slate-900' : 'text-slate-500'
                   }`}
                 >
@@ -437,7 +437,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 <button
                   type="button"
                   onClick={handleSelectAllGrades}
-                  className="text-[11px] font-semibold text-teal-700 hover:underline"
+                  className="text-[11px] font-semibold text-brand-700 hover:underline"
                 >
                   Select All K5
                 </button>
@@ -452,7 +452,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                       onClick={() => toggleGrade(grade)}
                       className={`rounded-lg border px-3 py-1 text-xs font-bold transition ${
                         selected
-                          ? 'border-teal-700 bg-teal-700 text-white'
+                          ? 'border-brand-700 bg-brand-700 text-white'
                           : 'border-[#D6CFC2] bg-[#FAF8F4] text-slate-600 hover:bg-[#EFEAE0]'
                       }`}
                     >
@@ -472,7 +472,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 value={formState.organizer}
                 onChange={(e) => setFormState({ ...formState, organizer: e.target.value })}
                 placeholder="e.g., Events Committee"
-                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
               />
             </div>
 
@@ -485,13 +485,13 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 value={formState.description}
                 onChange={(e) => setFormState({ ...formState, description: e.target.value })}
                 placeholder="Share details families should know..."
-                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
+              className="w-full rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800"
             >
               {editingId ? 'Save Event Changes' : 'Add Event to Calendar'}
             </button>
@@ -548,8 +548,8 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                       onClick={() => onOpenFormBuilderForEvent(evt.id)}
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                         existingForm
-                          ? 'bg-teal-50 text-teal-800 hover:bg-teal-100'
-                          : 'border border-teal-200 bg-white text-teal-700 hover:bg-teal-50'
+                          ? 'bg-brand-50 text-brand-800 hover:bg-brand-100'
+                          : 'border border-brand-200 bg-white text-brand-700 hover:bg-brand-50'
                       }`}
                     >
                       <ClipboardList className="h-3.5 w-3.5" />
@@ -597,7 +597,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 id="add-category-modal-title"
                 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900"
               >
-                <Tag className="h-4 w-4 text-teal-700" />
+                <Tag className="h-4 w-4 text-brand-700" />
                 Add New Event Category
               </h3>
               <button
@@ -625,7 +625,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                     setCategoryError(null);
                   }}
                   placeholder="e.g., Field Trip, Sports Day, Art Show"
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                 />
               </div>
 
@@ -688,7 +688,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-teal-800"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-800"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Category

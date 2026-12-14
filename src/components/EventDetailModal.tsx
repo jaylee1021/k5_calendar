@@ -89,14 +89,14 @@ export function EventDetailModal({
         <div className="space-y-5 px-6 py-5">
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4 text-sm sm:grid-cols-2">
             <div className="flex items-start gap-2.5 text-slate-700">
-              <CalendarIcon className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <CalendarIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
               <div>
                 <div className="text-xs font-medium text-slate-500">Date</div>
                 <div className="font-semibold">{formatEventDateRange(event)}</div>
               </div>
             </div>
             <div className="flex items-start gap-2.5 text-slate-700">
-              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
               <div>
                 <div className="text-xs font-medium text-slate-500">Time</div>
                 <div className="font-semibold">
@@ -105,14 +105,14 @@ export function EventDetailModal({
               </div>
             </div>
             <div className="flex items-start gap-2.5 text-slate-700">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
               <div>
                 <div className="text-xs font-medium text-slate-500">Location</div>
                 <div className="font-semibold">{event.location}</div>
               </div>
             </div>
             <div className="flex items-start gap-2.5 text-slate-700">
-              <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+              <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
               <div>
                 <div className="text-xs font-medium text-slate-500">Grades</div>
                 <div className="font-semibold">{formatGrades(event.grades)}</div>
@@ -135,14 +135,14 @@ export function EventDetailModal({
 
           {/* Sign-up CTA Box */}
           {form ? (
-            <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-4">
+            <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-4">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
-                  <div className="flex items-center gap-2 text-sm font-bold text-teal-900">
-                    <ClipboardCheck className="h-4 w-4 text-teal-700" />
+                  <div className="flex items-center gap-2 text-sm font-bold text-brand-900">
+                    <ClipboardCheck className="h-4 w-4 text-brand-700" />
                     {form.title}
                   </div>
-                  <p className="mt-0.5 text-xs text-teal-800/80">
+                  <p className="mt-0.5 text-xs text-brand-800/80">
                     {form.isOpen ? 'Sign-ups are open' : 'Sign-ups currently closed'}
                     {totalCapacity > 0
                       ? ` · ${eventSubmissions.length} of ${totalCapacity} spots filled`
@@ -155,7 +155,7 @@ export function EventDetailModal({
                     onClose();
                     onOpenSignUp(event.id);
                   }}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-800"
                 >
                   Open Sign-Up
                   <ArrowRight className="h-4 w-4" />
@@ -171,7 +171,7 @@ export function EventDetailModal({
                   onClose();
                   onCreateFormInAdmin(event.id);
                 }}
-                className="inline-flex shrink-0 items-center gap-1 font-semibold text-teal-700 hover:text-teal-900"
+                className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand-700 hover:text-brand-900"
               >
                 <Settings className="h-3.5 w-3.5" />
                 Create Form

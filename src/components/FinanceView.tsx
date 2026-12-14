@@ -190,7 +190,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
           <button
             type="button"
             onClick={onGoToAdminFinance}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-800"
           >
             <Plus className="h-4 w-4" />
             Add Finance Entry
@@ -205,7 +205,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Current Balance
             </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
               <Wallet className="h-5 w-5" />
             </div>
           </div>
@@ -270,7 +270,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#EFEAE0]">
             <div
-              className="h-full rounded-full bg-amber-500 transition-all"
+              className="h-full rounded-full bg-gold-400 transition-all"
               style={{ width: `${metrics.goalPct}%` }}
             />
           </div>
@@ -295,11 +295,11 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
             </div>
             <div className="flex items-center gap-4 text-xs font-semibold">
               <span className="inline-flex items-center gap-1.5 text-slate-700">
-                <span className="h-2.5 w-2.5 rounded-xs bg-teal-600" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-brand-600" />
                 Income
               </span>
               <span className="inline-flex items-center gap-1.5 text-slate-700">
-                <span className="h-2.5 w-2.5 rounded-xs bg-rose-400" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-coral-500" />
                 Expenses
               </span>
             </div>
@@ -319,14 +319,14 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
                     <div className="flex h-full w-full items-end justify-center gap-1.5">
                       <div className="group relative flex h-full w-full max-w-[32px] items-end">
                         <div
-                          className="w-full rounded-t-md bg-teal-600 transition-all hover:bg-teal-700"
+                          className="w-full rounded-t-md bg-brand-600 transition-all hover:bg-brand-700"
                           style={{ height: m.income > 0 ? `${incHeight}%` : '2px' }}
                           title={`Income: ${formatCurrency(m.income)}`}
                         />
                       </div>
                       <div className="group relative flex h-full w-full max-w-[32px] items-end">
                         <div
-                          className="w-full rounded-t-md bg-rose-400 transition-all hover:bg-rose-500"
+                          className="w-full rounded-t-md bg-coral-500 transition-all hover:bg-coral-400"
                           style={{ height: m.expense > 0 ? `${expHeight}%` : '2px' }}
                           title={`Expenses: ${formatCurrency(m.expense)}`}
                         />
@@ -348,7 +348,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
         {/* Budget Utilization */}
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs lg:col-span-5">
           <div className="flex items-center gap-2">
-            <PiggyBank className="h-5 w-5 text-teal-700" />
+            <PiggyBank className="h-5 w-5 text-brand-700" />
             <div>
               <h2 className="font-display text-xl font-bold text-slate-900">
                 Spending vs. Budget
@@ -366,7 +366,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
                   ? 'bg-rose-500'
                   : item.pct >= 80
                   ? 'bg-amber-500'
-                  : 'bg-teal-600';
+                  : 'bg-brand-600';
               return (
                 <div key={item.category}>
                   <div className="mb-1 flex items-center justify-between text-xs">
@@ -411,7 +411,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search ledger..."
-                className="w-48 rounded-xl border border-[#D6CFC2] bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 outline-none focus:border-teal-600 sm:w-56"
+                className="w-48 rounded-xl border border-[#D6CFC2] bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 outline-none focus:border-brand-600 sm:w-56"
               />
             </div>
 
@@ -437,7 +437,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
               onChange={(e) =>
                 setCategoryFilter(e.target.value as 'all' | FinanceCategory)
               }
-              className="rounded-xl border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-teal-600"
+              className="rounded-xl border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
             >
               <option value="all">All Categories</option>
               {FINANCE_CATEGORIES.map((cat) => (
@@ -475,7 +475,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
                       {(txn.notes || linkedEvent) && (
                         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           {linkedEvent && (
-                            <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[11px] font-semibold text-teal-800">
+                            <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-brand-800">
                               Event: {linkedEvent.title}
                             </span>
                           )}

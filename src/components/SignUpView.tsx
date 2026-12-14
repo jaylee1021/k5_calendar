@@ -164,7 +164,7 @@ export function SignUpView({
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs md:flex-row md:items-center">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">
             Volunteers & Family RSVPs
           </span>
           <h1 className="mt-2 font-display text-3xl font-bold text-slate-900">
@@ -179,7 +179,7 @@ export function SignUpView({
           onClick={onGoToAdminFormBuilder}
           className="inline-flex items-center gap-1.5 self-start rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-[#EFEAE0] md:self-auto"
         >
-          <Plus className="h-4 w-4 text-teal-700" />
+          <Plus className="h-4 w-4 text-brand-700" />
           Build a New Sign-Up Form
         </button>
       </div>
@@ -196,7 +196,7 @@ export function SignUpView({
           <button
             type="button"
             onClick={onGoToAdminFormBuilder}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
           >
             <Plus className="h-4 w-4" />
             Create First Sign-Up Form
@@ -223,8 +223,8 @@ export function SignUpView({
                   onClick={() => setSelectedFormId(form.id)}
                   className={`block w-full rounded-2xl border p-4 text-left transition ${
                     isSelected
-                      ? 'border-teal-600 bg-white ring-2 ring-teal-600/15 shadow-sm'
-                      : 'border-[#E7E2D8] bg-white hover:border-teal-300'
+                      ? 'border-brand-600 bg-white ring-2 ring-brand-600/15 shadow-sm'
+                      : 'border-[#E7E2D8] bg-white hover:border-brand-300'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -257,13 +257,13 @@ export function SignUpView({
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-[#EFEAE0]">
                         <div
-                          className="h-full rounded-full bg-teal-600 transition-all"
+                          className="h-full rounded-full bg-brand-600 transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
                     </div>
                   ) : (
-                    <div className="mt-3 text-xs font-semibold text-teal-700">
+                    <div className="mt-3 text-xs font-semibold text-brand-700">
                       {subsCount} response{subsCount === 1 ? '' : 's'} collected
                     </div>
                   )}
@@ -279,7 +279,7 @@ export function SignUpView({
                 {/* Form Header */}
                 <div className="border-b border-[#EFEAE0] bg-[#FAF8F4] px-6 py-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
+                    <span className="text-xs font-bold uppercase tracking-wider text-brand-700">
                       {activeItem.event.title}
                     </span>
                     {activeItem.form.deadline && (
@@ -296,15 +296,15 @@ export function SignUpView({
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
                     <span className="inline-flex items-center gap-1.5">
-                      <CalendarDays className="h-3.5 w-3.5 text-teal-700" />
+                      <CalendarDays className="h-3.5 w-3.5 text-brand-700" />
                       {formatEventDateRange(activeItem.event)}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5 text-teal-700" />
+                      <Clock className="h-3.5 w-3.5 text-brand-700" />
                       {formatEventTimeRange(activeItem.event)}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-teal-700" />
+                      <MapPin className="h-3.5 w-3.5 text-brand-700" />
                       {activeItem.event.location}
                     </span>
                   </div>
@@ -360,8 +360,8 @@ export function SignUpView({
                                   isFull
                                     ? 'cursor-not-allowed border-[#EFEAE0] bg-slate-50 opacity-60'
                                     : isPicked
-                                    ? 'border-teal-600 bg-teal-50/70 ring-2 ring-teal-600/20'
-                                    : 'border-[#E7E2D8] bg-white hover:border-teal-400'
+                                    ? 'border-brand-600 bg-brand-50/70 ring-2 ring-brand-600/20'
+                                    : 'border-[#E7E2D8] bg-white hover:border-brand-400'
                                 }`}
                               >
                                 <div className="flex items-start justify-between gap-2">
@@ -386,7 +386,7 @@ export function SignUpView({
                                 <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[#EFEAE0]">
                                   <div
                                     className={`h-full rounded-full ${
-                                      isFull ? 'bg-slate-400' : 'bg-teal-600'
+                                      isFull ? 'bg-slate-400' : 'bg-brand-600'
                                     }`}
                                     style={{
                                       width: `${Math.min(100, (taken / slot.capacity) * 100)}%`,
@@ -416,7 +416,7 @@ export function SignUpView({
                             value={respondentName}
                             onChange={(e) => setRespondentName(e.target.value)}
                             placeholder="e.g., Alex Rivera"
-                            className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                            className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                           />
                         </div>
                         <div>
@@ -429,7 +429,7 @@ export function SignUpView({
                             value={respondentEmail}
                             onChange={(e) => setRespondentEmail(e.target.value)}
                             placeholder="alex.rivera@email.com"
-                            className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                            className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                           />
                         </div>
                       </div>
@@ -454,7 +454,7 @@ export function SignUpView({
                                       [field.id]: e.target.checked,
                                     }))
                                   }
-                                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-teal-700"
+                                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-brand-700"
                                 />
                                 <span>
                                   {field.label}{' '}
@@ -479,7 +479,7 @@ export function SignUpView({
                                       }))
                                     }
                                     placeholder={field.placeholder}
-                                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                                   />
                                 ) : field.type === 'select' ? (
                                   <select
@@ -491,7 +491,7 @@ export function SignUpView({
                                         [field.id]: e.target.value,
                                       }))
                                     }
-                                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                                   >
                                     <option value="">Select an option...</option>
                                     {(field.options ?? []).map((opt) => (
@@ -512,7 +512,7 @@ export function SignUpView({
                                       }))
                                     }
                                     placeholder={field.placeholder}
-                                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                                   />
                                 )}
                               </>
@@ -532,7 +532,7 @@ export function SignUpView({
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800 disabled:opacity-60"
+                        className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800 disabled:opacity-60"
                       >
                         <ClipboardCheck className="h-4 w-4" />
                         {isSubmitting ? 'Submitting...' : 'Submit Sign-Up'}
@@ -546,7 +546,7 @@ export function SignUpView({
               <div className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-                    <Users className="h-5 w-5 text-teal-700" />
+                    <Users className="h-5 w-5 text-brand-700" />
                     Who's Signed Up ({activeSubmissions.length})
                   </h3>
                   <span className="text-xs text-slate-500">
@@ -571,7 +571,7 @@ export function SignUpView({
                             {sub.respondentName}
                           </span>
                           {slot && (
-                            <span className="rounded-full bg-teal-100/80 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                            <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
                               {slot.label}
                             </span>
                           )}

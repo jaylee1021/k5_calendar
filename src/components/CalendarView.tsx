@@ -209,7 +209,7 @@ export function CalendarView({
           <button
             type="button"
             onClick={onGoToAdminEvents}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-800"
           >
             <Plus className="h-4 w-4" />
             Add Event
@@ -264,7 +264,7 @@ export function CalendarView({
             onClick={() => setGradeFilter('all')}
             className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
               gradeFilter === 'all'
-                ? 'bg-teal-700 text-white'
+                ? 'bg-brand-700 text-white'
                 : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
             }`}
           >
@@ -277,7 +277,7 @@ export function CalendarView({
               onClick={() => setGradeFilter(g)}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                 gradeFilter === g
-                  ? 'bg-teal-700 text-white'
+                  ? 'bg-brand-700 text-white'
                   : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
               }`}
             >
@@ -355,7 +355,7 @@ export function CalendarView({
                         <span
                           className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
                             isToday
-                              ? 'bg-teal-700 text-white'
+                              ? 'bg-brand-700 text-white'
                               : cell.isCurrentMonth
                               ? 'text-slate-700'
                               : 'text-slate-400'
@@ -422,7 +422,7 @@ export function CalendarView({
                     <div
                       key={evt.id}
                       onClick={() => setSelectedEvent(evt)}
-                      className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs transition hover:border-teal-300 hover:shadow-sm sm:flex-row sm:items-center"
+                      className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs transition hover:border-brand-300 hover:shadow-sm sm:flex-row sm:items-center"
                     >
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -436,7 +436,7 @@ export function CalendarView({
                             {formatGrades(evt.grades)}
                           </span>
                           {hasOpenForm && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-800">
                               <ClipboardCheck className="h-3.5 w-3.5" />
                               Sign-Up Open
                             </span>
@@ -450,15 +450,15 @@ export function CalendarView({
                         </p>
                         <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-500">
                           <span className="inline-flex items-center gap-1">
-                            <CalendarDays className="h-3.5 w-3.5 text-teal-700" />
+                            <CalendarDays className="h-3.5 w-3.5 text-brand-700" />
                             {formatEventDateRange(evt)}
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5 text-teal-700" />
+                            <Clock className="h-3.5 w-3.5 text-brand-700" />
                             {formatEventTimeRange(evt)}
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-teal-700" />
+                            <MapPin className="h-3.5 w-3.5 text-brand-700" />
                             {evt.location}
                           </span>
                         </div>
@@ -471,7 +471,7 @@ export function CalendarView({
                               e.stopPropagation();
                               onOpenSignUp(evt.id);
                             }}
-                            className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-800"
+                            className="rounded-xl bg-brand-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-800"
                           >
                             Sign Up
                           </button>
@@ -505,10 +505,10 @@ export function CalendarView({
                       key={evt.id}
                       type="button"
                       onClick={() => setSelectedEvent(evt)}
-                      className="block w-full rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3 text-left transition hover:border-teal-300 hover:bg-white"
+                      className="block w-full rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3 text-left transition hover:border-brand-300 hover:bg-white"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wide text-teal-700">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-brand-700">
                           {formatEventDateRange(evt)}
                         </span>
                         <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
@@ -519,7 +519,7 @@ export function CalendarView({
                       <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
                         <span>{formatEventTimeShort(evt)}</span>
                         {hasOpenForm && (
-                          <span className="inline-flex items-center gap-1 font-semibold text-teal-700">
+                          <span className="inline-flex items-center gap-1 font-semibold text-brand-700">
                             <ClipboardCheck className="h-3 w-3" />
                             Sign-Up
                           </span>
