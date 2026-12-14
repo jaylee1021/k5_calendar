@@ -177,7 +177,7 @@ export function CalendarView({
             Kindergarten – 5th Grade Community
           </span>
           <h1 className="mt-2 font-display text-3xl font-bold text-slate-900">
-            PTA Event Calendar
+            K5 Event Calendar
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Stay up to date on family nights, fundraisers, spirit days, and volunteer opportunities.
