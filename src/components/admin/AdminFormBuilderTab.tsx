@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   Plus,
+  RefreshCw,
   Sparkles,
   Trash2,
   Users,
@@ -34,10 +35,18 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
     events,
     signUpForms,
     submissions,
+    isAdminAuthenticated,
     saveSignUpForm,
     deleteSignUpForm,
     deleteSubmission,
+    refreshAdminSubmissions,
   } = usePTA();
+
+  useEffect(() => {
+    if (isAdminAuthenticated) {
+      void refreshAdminSubmissions();
+    }
+  }, [isAdminAuthenticated, refreshAdminSubmissions]);
 
   const [selectedEventId, setSelectedEventId] = useState<string>(() => {
     if (preselectedEventId && events.some((e) => e.id === preselectedEventId)) {
@@ -769,16 +778,27 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                 </p>
               </div>
             </div>
-            {eventSubmissions.length > 0 && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleExportSubmissions}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#F4F0E8]"
+                onClick={() => void refreshAdminSubmissions()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#F4F0E8]"
+                title="Refresh latest sign-ups"
               >
-                <Download className="h-3.5 w-3.5" />
-                Export Roster CSV
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh
               </button>
-            )}
+              {eventSubmissions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportSubmissions}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#F4F0E8]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export Roster CSV
+                </button>
+              )}
+            </div>
           </div>
 
           {eventSubmissions.length === 0 ? (

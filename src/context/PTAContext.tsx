@@ -74,6 +74,7 @@ interface PTAContextValue extends PTAStoreState {
     submission: Omit<SignUpSubmission, 'id' | 'submittedAt'>
   ) => Promise<SignUpSubmission>;
   deleteSubmission: (id: string) => Promise<void>;
+  refreshAdminSubmissions: () => Promise<void>;
 
   // Finance & School Years CRUD
   currentSchoolYear: SchoolYear;
@@ -478,6 +479,22 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const refreshAdminSubmissions = useCallback(async () => {
+    if (backendMode !== 'api' || !isAdminAuthenticated) return;
+    try {
+      const fullSubmissions = await ptaApi.getAdminSubmissions();
+      setState((prev) => ({
+        ...prev,
+        submissions: fullSubmissions,
+      }));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setStoredAdminToken(null);
+        setIsAdminAuthenticated(false);
+      }
+    }
+  }, [backendMode, isAdminAuthenticated]);
+
   const addTransaction: PTAContextValue['addTransaction'] = async (txnData) => {
     if (backendMode === 'api') {
       try {
@@ -700,6 +717,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         getFormByEventId,
         addSubmission,
         deleteSubmission,
+        refreshAdminSubmissions,
         addTransaction,
         updateTransaction,
         deleteTransaction,

@@ -172,6 +172,8 @@ app.post('/api/submissions', async (c) => {
 
   const id = generateServerId('sub');
   const submittedAt = new Date().toISOString();
+  const cleanEmail = body.respondentEmail.trim();
+  const cleanResponses = body.responses ?? {};
 
   await db
     .prepare(
@@ -184,11 +186,14 @@ app.post('/api/submissions', async (c) => {
       form.eventId,
       body.slotId ?? null,
       body.respondentName.trim(),
-      body.respondentEmail.trim(),
-      JSON.stringify(body.responses ?? {}),
+      cleanEmail,
+      JSON.stringify(cleanResponses),
       submittedAt
     )
     .run();
+
+  const token = extractBearerToken(c.req.header('Authorization'));
+  const isAdmin = await verifyAdminToken(token, c.env);
 
   return c.json(
     {
@@ -197,8 +202,8 @@ app.post('/api/submissions', async (c) => {
       eventId: form.eventId,
       slotId: body.slotId ?? undefined,
       respondentName: body.respondentName.trim(),
-      respondentEmail: '',
-      responses: {},
+      respondentEmail: isAdmin ? cleanEmail : '',
+      responses: isAdmin ? cleanResponses : {},
       submittedAt,
     },
     201

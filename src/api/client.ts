@@ -107,10 +107,14 @@ export const ptaApi = {
     }),
 
   submitSignUp: (submission: Omit<SignUpSubmission, 'id' | 'submittedAt'>) =>
-    request<SignUpSubmission>('/api/submissions', {
-      method: 'POST',
-      body: JSON.stringify(submission),
-    }),
+    request<SignUpSubmission>(
+      '/api/submissions',
+      {
+        method: 'POST',
+        body: JSON.stringify(submission),
+      },
+      true
+    ),
 
   // Admin endpoints
   createEvent: (event: Omit<PTAEvent, 'id'>) =>
