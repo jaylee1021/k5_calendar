@@ -47,7 +47,7 @@ export function CalendarView({
   onGoToAdminEvents,
   onCreateFormInAdmin,
 }: CalendarViewProps) {
-  const { events, eventCategories, getCategoryMeta, signUpForms } = usePTA();
+  const { events, eventCategories, getCategoryMeta, signUpForms, isAdminAuthenticated } = usePTA();
 
   const today = new Date();
   const todayStr = toISODate(today);
@@ -245,14 +245,16 @@ export function CalendarView({
               Agenda
             </button>
           </div>
-          <button
-            type="button"
-            onClick={onGoToAdminEvents}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-800"
-          >
-            <Plus className="h-4 w-4" />
-            Add Event
-          </button>
+          {isAdminAuthenticated && (
+            <button
+              type="button"
+              onClick={onGoToAdminEvents}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-800"
+            >
+              <Plus className="h-4 w-4" />
+              Add Event
+            </button>
+          )}
         </div>
       </div>
 

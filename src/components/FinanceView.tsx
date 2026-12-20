@@ -28,7 +28,7 @@ interface FinanceViewProps {
 }
 
 export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
-  const { transactions, schoolYears, currentSchoolYear, events } = usePTA();
+  const { transactions, schoolYears, currentSchoolYear, events, isAdminAuthenticated } = usePTA();
 
   const [selectedYearId, setSelectedYearId] = useState<string>(currentSchoolYear.id);
   const [searchQuery, setSearchQuery] = useState('');
@@ -227,14 +227,16 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
             <Download className="h-4 w-4" />
             Export CSV
           </button>
-          <button
-            type="button"
-            onClick={onGoToAdminFinance}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-800"
-          >
-            <Plus className="h-4 w-4" />
-            Add Finance Entry
-          </button>
+          {isAdminAuthenticated && (
+            <button
+              type="button"
+              onClick={onGoToAdminFinance}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-800"
+            >
+              <Plus className="h-4 w-4" />
+              Add Finance Entry
+            </button>
+          )}
         </div>
       </div>
 

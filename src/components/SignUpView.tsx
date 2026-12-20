@@ -26,7 +26,14 @@ export function SignUpView({
   initialEventId,
   onGoToAdminFormBuilder,
 }: SignUpViewProps) {
-  const { events, signUpForms, submissions, addSubmission, getCategoryMeta } = usePTA();
+  const {
+    events,
+    signUpForms,
+    submissions,
+    addSubmission,
+    getCategoryMeta,
+    isAdminAuthenticated,
+  } = usePTA();
 
   const eventMap = useMemo(
     () => new Map(events.map((e) => [e.id, e])),
@@ -174,14 +181,16 @@ export function SignUpView({
             Lend a hand at school events, donate treats, or RSVP for upcoming K5 family nights.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onGoToAdminFormBuilder}
-          className="inline-flex items-center gap-1.5 self-start rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-[#EFEAE0] md:self-auto"
-        >
-          <Plus className="h-4 w-4 text-brand-700" />
-          Build a New Sign-Up Form
-        </button>
+        {isAdminAuthenticated && (
+          <button
+            type="button"
+            onClick={onGoToAdminFormBuilder}
+            className="inline-flex items-center gap-1.5 self-start rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-[#EFEAE0] md:self-auto"
+          >
+            <Plus className="h-4 w-4 text-brand-700" />
+            Build a New Sign-Up Form
+          </button>
+        )}
       </div>
 
       {formItems.length === 0 ? (
@@ -191,16 +200,20 @@ export function SignUpView({
             No Event Sign-Up Forms Yet
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            PTA admins can create custom sign-up forms for any calendar event in the Admin Portal.
+            {isAdminAuthenticated
+              ? 'Create a custom sign-up form for any calendar event in the Admin Portal.'
+              : 'Check back soon for upcoming K5 volunteer opportunities and family RSVPs.'}
           </p>
-          <button
-            type="button"
-            onClick={onGoToAdminFormBuilder}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            <Plus className="h-4 w-4" />
-            Create First Sign-Up Form
-          </button>
+          {isAdminAuthenticated && (
+            <button
+              type="button"
+              onClick={onGoToAdminFormBuilder}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
+            >
+              <Plus className="h-4 w-4" />
+              Create First Sign-Up Form
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

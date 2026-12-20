@@ -34,7 +34,7 @@ export function EventDetailModal({
   onOpenSignUp,
   onCreateFormInAdmin,
 }: EventDetailModalProps) {
-  const { getFormByEventId, getCategoryMeta, submissions } = usePTA();
+  const { getFormByEventId, getCategoryMeta, submissions, isAdminAuthenticated } = usePTA();
 
   if (!event) return null;
 
@@ -172,7 +172,7 @@ export function EventDetailModal({
                 </button>
               </div>
             </div>
-          ) : (
+          ) : isAdminAuthenticated ? (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] px-4 py-3 text-xs text-slate-600">
               <span>No volunteer or RSVP sign-up form attached to this event yet.</span>
               <button
@@ -187,7 +187,7 @@ export function EventDetailModal({
                 Create Form
               </button>
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Footer */}
