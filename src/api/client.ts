@@ -141,6 +141,13 @@ export const ptaApi = {
       true
     ),
 
+  deleteCategory: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/categories/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
   saveForm: (form: Omit<SignUpForm, 'id' | 'createdAt'> & { id?: string }) =>
     request<SignUpForm>(
       '/api/admin/forms',

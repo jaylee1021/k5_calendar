@@ -70,6 +70,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
     updateEvent,
     deleteEvent,
     addEventCategory,
+    deleteEventCategory,
     getCategoryMeta,
     getFormByEventId,
   } = usePTA();
@@ -267,6 +268,36 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
       setTimeout(() => setToast(null), 3500);
     } catch (err) {
       setCategoryError(err instanceof Error ? err.message : 'Unable to save category.');
+    }
+  };
+
+  const handleDeleteCategory = async (catId: string, label: string) => {
+    if (eventCategories.length <= 1) {
+      setToast('At least one event category must remain.');
+      setTimeout(() => setToast(null), 3500);
+      return;
+    }
+
+    const usageCount = events.filter((e) => e.category === catId).length;
+    const message =
+      usageCount > 0
+        ? `Remove category "${label}"? ${usageCount} scheduled event${
+            usageCount === 1 ? '' : 's'
+          } currently use it and will display under "General".`
+        : `Remove category "${label}"?`;
+
+    if (!window.confirm(message)) return;
+
+    try {
+      await deleteEventCategory(catId);
+      if (formState.category === catId) {
+        setFormState((prev) => ({ ...prev, category: '' }));
+      }
+      setToast(`Removed category "${label}".`);
+      setTimeout(() => setToast(null), 3500);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Unable to remove category.');
+      setTimeout(() => setToast(null), 4000);
     }
   };
 
@@ -711,8 +742,65 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
         </div>
       </div>
 
-      {/* Existing Events List */}
-      <div className="lg:col-span-7">
+      {/* Right Column: Manage Categories + Scheduled Events */}
+      <div className="space-y-6 lg:col-span-7">
+        {/* Manage Event Categories Card */}
+        <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                <Tag className="h-4 w-4 text-brand-700" />
+                Event Categories ({eventCategories.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Add new categories or remove unused ones from the calendar and event form.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openCategoryModal}
+              className="inline-flex items-center gap-1 rounded-xl bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Category
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {eventCategories.map((cat) => {
+              const count = events.filter((e) => e.category === cat.id).length;
+              const isOnlyOne = eventCategories.length <= 1;
+              return (
+                <div
+                  key={cat.id}
+                  className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-3 pr-1.5 text-xs font-semibold ${cat.bg} ${cat.text} ${cat.border}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${cat.dot}`} />
+                  <span>{cat.label}</span>
+                  <span className="rounded-full bg-white/70 px-1.5 py-0.2 text-[10px] font-bold opacity-80">
+                    {count}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isOnlyOne}
+                    onClick={() => void handleDeleteCategory(cat.id, cat.label)}
+                    className="ml-0.5 rounded-full p-0.5 transition hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-30"
+                    title={
+                      isOnlyOne
+                        ? 'At least one category must remain'
+                        : `Remove ${cat.label}`
+                    }
+                    aria-label={`Remove ${cat.label}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Existing Events List */}
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
           <div className="flex items-center justify-between">
             <div>

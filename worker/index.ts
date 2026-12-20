@@ -358,6 +358,22 @@ app.post('/api/admin/categories', async (c) => {
   );
 });
 
+app.delete('/api/admin/categories/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+
+  const countRow = await db
+    .prepare('SELECT COUNT(*) as cnt FROM event_categories')
+    .first<{ cnt: number }>();
+
+  if ((countRow?.cnt ?? 0) <= 1) {
+    return c.json({ error: 'At least one event category must remain.' }, 400);
+  }
+
+  await db.prepare('DELETE FROM event_categories WHERE id = ?').bind(id).run();
+  return c.json({ ok: true });
+});
+
 // ============================================================================
 // Admin: Sign-Up Forms CRUD & Submissions Roster
 // ============================================================================

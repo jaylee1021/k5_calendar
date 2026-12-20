@@ -59,6 +59,7 @@ interface PTAContextValue extends PTAStoreState {
 
   // Event Category CRUD
   addEventCategory: (label: string, colorPresetId: string) => Promise<EventCategoryItem>;
+  deleteEventCategory: (id: string) => Promise<void>;
   getCategoryMeta: (categoryId: string) => EventCategoryMeta;
 
   // Sign-Up Form CRUD
@@ -342,6 +343,25 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
 
     return created;
+  };
+
+  const deleteEventCategory: PTAContextValue['deleteEventCategory'] = async (id) => {
+    if (state.eventCategories.length <= 1) {
+      throw new Error('At least one event category must remain.');
+    }
+
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteCategory(id);
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      eventCategories: prev.eventCategories.filter((c) => c.id !== id),
+    }));
   };
 
   const getCategoryMeta = (categoryId: string): EventCategoryMeta => {
@@ -673,6 +693,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         updateEvent,
         deleteEvent,
         addEventCategory,
+        deleteEventCategory,
         getCategoryMeta,
         saveSignUpForm,
         deleteSignUpForm,

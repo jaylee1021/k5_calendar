@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -58,6 +58,15 @@ export function CalendarView({
   const [gradeFilter, setGradeFilter] = useState<GradeLevel | 'all'>('all');
   const [selectedEvent, setSelectedEvent] = useState<PTAEvent | null>(null);
   const [selectedMobileDate, setSelectedMobileDate] = useState<string>(todayStr);
+
+  useEffect(() => {
+    if (
+      categoryFilter !== 'all' &&
+      !eventCategories.some((c) => c.id === categoryFilter)
+    ) {
+      setCategoryFilter('all');
+    }
+  }, [eventCategories, categoryFilter]);
 
   const formEventIds = useMemo(
     () => new Set(signUpForms.filter((f) => f.isOpen).map((f) => f.eventId)),
