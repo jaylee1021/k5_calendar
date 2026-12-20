@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -71,7 +72,7 @@ export function SignUpView({
 
   const [respondentName, setRespondentName] = useState('');
   const [respondentEmail, setRespondentEmail] = useState('');
-  const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [selectedSlotIds, setSelectedSlotIds] = useState<string[]>([]);
   const [fieldValues, setFieldValues] = useState<Record<string, string | boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedName, setJustSubmittedName] = useState<string | null>(null);
@@ -79,11 +80,20 @@ export function SignUpView({
 
   // Reset form inputs when switching forms
   useEffect(() => {
-    setSelectedSlotId('');
+    setSelectedSlotIds([]);
     setFieldValues({});
     setErrorMsg(null);
     setJustSubmittedName(null);
   }, [activeItem?.form.id]);
+
+  const toggleSlot = (slotId: string) => {
+    setSelectedSlotIds((prev) =>
+      prev.includes(slotId)
+        ? prev.filter((id) => id !== slotId)
+        : [...prev, slotId]
+    );
+    setErrorMsg(null);
+  };
 
   const activeSubmissions = useMemo(() => {
     if (!activeItem) return [];
@@ -113,15 +123,15 @@ export function SignUpView({
       setErrorMsg('Please enter your full name and email address.');
       return;
     }
-    if (form.slots.length > 0 && !selectedSlotId) {
-      setErrorMsg('Please select a volunteer slot or RSVP option.');
+    if (form.slots.length > 0 && selectedSlotIds.length === 0) {
+      setErrorMsg('Please check at least one volunteer slot or RSVP option.');
       return;
     }
-    if (selectedSlotId) {
-      const slot = form.slots.find((s) => s.id === selectedSlotId);
-      const taken = slotCounts[selectedSlotId] ?? 0;
+    for (const slotId of selectedSlotIds) {
+      const slot = form.slots.find((s) => s.id === slotId);
+      const taken = slotCounts[slotId] ?? 0;
       if (slot && taken >= slot.capacity) {
-        setErrorMsg('Sorry, that slot just filled up! Please pick another slot.');
+        setErrorMsg(`Sorry, "${slot.label}" just filled up! Please uncheck it or pick another slot.`);
         return;
       }
     }
@@ -145,19 +155,24 @@ export function SignUpView({
     setErrorMsg(null);
     try {
       const submittedName = respondentName.trim();
-      await addSubmission({
-        formId: form.id,
-        eventId: event.id,
-        slotId: selectedSlotId || undefined,
-        respondentName: submittedName,
-        respondentEmail: respondentEmail.trim(),
-        responses: fieldValues,
-      });
+      const targetSlots: (string | undefined)[] =
+        selectedSlotIds.length > 0 ? selectedSlotIds : [undefined];
+
+      for (const slotId of targetSlots) {
+        await addSubmission({
+          formId: form.id,
+          eventId: event.id,
+          slotId,
+          respondentName: submittedName,
+          respondentEmail: respondentEmail.trim(),
+          responses: fieldValues,
+        });
+      }
 
       setJustSubmittedName(submittedName);
       setRespondentName('');
       setRespondentEmail('');
-      setSelectedSlotId('');
+      setSelectedSlotIds([]);
       setFieldValues({});
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit sign-up. Please try again.');
@@ -353,22 +368,32 @@ export function SignUpView({
                     {/* Volunteer Slots */}
                     {activeItem.form.slots.length > 0 && (
                       <div>
-                        <label className="mb-2.5 block text-sm font-bold text-slate-900">
-                          1. Choose a Volunteer Shift / Option <span className="text-rose-600">*</span>
-                        </label>
+                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <label className="block text-sm font-bold text-slate-900">
+                            1. Choose Volunteer Shift(s) / Option(s){' '}
+                            <span className="text-rose-600">*</span>
+                          </label>
+                          <span className="text-xs font-medium text-slate-500">
+                            {selectedSlotIds.length > 0
+                              ? `${selectedSlotIds.length} selected · click again to uncheck`
+                              : 'Check one or more options'}
+                          </span>
+                        </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           {activeItem.form.slots.map((slot) => {
                             const taken = slotCounts[slot.id] ?? 0;
                             const remaining = Math.max(0, slot.capacity - taken);
                             const isFull = remaining === 0;
-                            const isPicked = selectedSlotId === slot.id;
+                            const isPicked = selectedSlotIds.includes(slot.id);
 
                             return (
                               <button
                                 key={slot.id}
                                 type="button"
+                                role="checkbox"
+                                aria-checked={isPicked}
                                 disabled={isFull}
-                                onClick={() => setSelectedSlotId(slot.id)}
+                                onClick={() => toggleSlot(slot.id)}
                                 className={`rounded-xl border p-3.5 text-left transition ${
                                   isFull
                                     ? 'cursor-not-allowed border-[#EFEAE0] bg-slate-50 opacity-60'
@@ -378,9 +403,22 @@ export function SignUpView({
                                 }`}
                               >
                                 <div className="flex items-start justify-between gap-2">
-                                  <span className="text-sm font-bold text-slate-900">
-                                    {slot.label}
-                                  </span>
+                                  <div className="flex items-start gap-2.5">
+                                    <span
+                                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                                        isFull
+                                          ? 'border-slate-300 bg-slate-100'
+                                          : isPicked
+                                          ? 'border-brand-700 bg-brand-700 text-white'
+                                          : 'border-[#C5BDB0] bg-white'
+                                      }`}
+                                    >
+                                      {isPicked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                                    </span>
+                                    <span className="text-sm font-bold text-slate-900">
+                                      {slot.label}
+                                    </span>
+                                  </div>
                                   <span
                                     className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
                                       isFull
@@ -392,7 +430,7 @@ export function SignUpView({
                                   </span>
                                 </div>
                                 {slot.timeRange && (
-                                  <div className="mt-1 text-xs text-slate-500">
+                                  <div className="mt-1 pl-7.5 text-xs text-slate-500">
                                     {slot.timeRange}
                                   </div>
                                 )}
