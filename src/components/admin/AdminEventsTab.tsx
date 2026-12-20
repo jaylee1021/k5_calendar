@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CalendarPlus,
   CheckCircle2,
   ClipboardList,
   Edit3,
   Plus,
+  Repeat,
   Tag,
   Trash2,
   X,
@@ -14,15 +15,27 @@ import {
   ALL_GRADES,
   CATEGORY_COLOR_PRESETS,
   type EventCategory,
+  type EventRecurrence,
   type GradeLevel,
   type PTAEvent,
+  type RecurrenceFrequency,
+  type WeekOfMonth,
 } from '../../types';
 import {
+  formatDateShort,
   formatEventDateRange,
   formatEventTimeShort,
   formatGrades,
   isMultiDayEvent,
 } from '../../utils/format';
+import {
+  formatRecurrenceSummary,
+  getNextOccurrences,
+  getOrdinal,
+  getWeekdayAndOrdinalFromDate,
+  WEEK_OF_MONTH_OPTIONS,
+  WEEKDAY_NAMES,
+} from '../../utils/recurrence';
 
 interface AdminEventsTabProps {
   onOpenFormBuilderForEvent: (eventId: string) => void;
@@ -33,8 +46,8 @@ const ADD_NEW_CATEGORY_VALUE = '__add_new_category__';
 const emptyEventForm = {
   title: '',
   isMultiDay: false,
-  date: '2026-12-22',
-  endDate: '2026-12-22',
+  date: new Date().toISOString().slice(0, 10),
+  endDate: new Date().toISOString().slice(0, 10),
   allDay: false,
   startTime: '18:00',
   endTime: '19:30',
@@ -43,6 +56,10 @@ const emptyEventForm = {
   grades: [...ALL_GRADES] as GradeLevel[],
   organizer: '',
   description: '',
+  repeatFrequency: 'none' as RecurrenceFrequency,
+  repeatWeekday: 0,
+  repeatWeekOfMonth: 2 as WeekOfMonth,
+  repeatUntilDate: '',
 };
 
 export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProps) {
@@ -90,6 +107,22 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
         ? formState.endDate
         : undefined;
 
+    const recurrence: EventRecurrence | undefined =
+      formState.repeatFrequency === 'none'
+        ? undefined
+        : {
+            frequency: formState.repeatFrequency,
+            ...(formState.repeatFrequency === 'weekly' ||
+            formState.repeatFrequency === 'biweekly' ||
+            formState.repeatFrequency === 'monthly-weekday'
+              ? { weekday: formState.repeatWeekday }
+              : {}),
+            ...(formState.repeatFrequency === 'monthly-weekday'
+              ? { weekOfMonth: formState.repeatWeekOfMonth }
+              : {}),
+            ...(formState.repeatUntilDate ? { untilDate: formState.repeatUntilDate } : {}),
+          };
+
     const payload: Omit<PTAEvent, 'id'> = {
       title: formState.title.trim(),
       date: formState.date,
@@ -102,6 +135,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
       organizer: formState.organizer.trim() || 'PTA Board',
       description: formState.description.trim(),
       grades: formState.grades.length > 0 ? formState.grades : [...ALL_GRADES],
+      recurrence,
     };
 
     try {
@@ -123,6 +157,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
 
   const startEdit = (evt: PTAEvent) => {
     const multiDay = isMultiDayEvent(evt);
+    const derived = getWeekdayAndOrdinalFromDate(evt.date);
     setEditingId(evt.id);
     setFormState({
       title: evt.title,
@@ -137,9 +172,48 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
       grades: [...evt.grades],
       organizer: evt.organizer,
       description: evt.description,
+      repeatFrequency: evt.recurrence?.frequency ?? 'none',
+      repeatWeekday: evt.recurrence?.weekday ?? derived.weekday,
+      repeatWeekOfMonth: evt.recurrence?.weekOfMonth ?? derived.weekOfMonth,
+      repeatUntilDate: evt.recurrence?.untilDate ?? '',
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleRepeatFrequencyChange = (nextFreq: RecurrenceFrequency) => {
+    const derived = getWeekdayAndOrdinalFromDate(formState.date);
+    setFormState((prev) => ({
+      ...prev,
+      repeatFrequency: nextFreq,
+      // Auto-fill weekday & ordinal from the chosen start date when turning repeat on
+      repeatWeekday: prev.repeatFrequency === 'none' ? derived.weekday : prev.repeatWeekday,
+      repeatWeekOfMonth:
+        prev.repeatFrequency === 'none' ? derived.weekOfMonth : prev.repeatWeekOfMonth,
+    }));
+  };
+
+  const recurrencePreview = useMemo(() => {
+    if (formState.repeatFrequency === 'none' || !formState.date) return null;
+    const rec: EventRecurrence = {
+      frequency: formState.repeatFrequency,
+      weekday: formState.repeatWeekday,
+      weekOfMonth: formState.repeatWeekOfMonth,
+      untilDate: formState.repeatUntilDate || undefined,
+    };
+    const summary = formatRecurrenceSummary({ date: formState.date, recurrence: rec });
+    const nextDates = getNextOccurrences(
+      { date: formState.date, recurrence: rec },
+      formState.date,
+      3
+    );
+    return { summary, nextDates };
+  }, [
+    formState.repeatFrequency,
+    formState.repeatWeekday,
+    formState.repeatWeekOfMonth,
+    formState.repeatUntilDate,
+    formState.date,
+  ]);
 
   const cancelEdit = () => {
     setEditingId(null);
@@ -392,6 +466,144 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
               </div>
             </div>
 
+            {/* Repeat / Recurrence Options */}
+            <div className="space-y-3 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Repeat className="h-3.5 w-3.5 text-brand-700" />
+                  Repeat
+                </label>
+                {formState.repeatFrequency !== 'none' && (
+                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-800">
+                    Repeating Series
+                  </span>
+                )}
+              </div>
+
+              <select
+                value={formState.repeatFrequency}
+                onChange={(e) =>
+                  handleRepeatFrequencyChange(e.target.value as RecurrenceFrequency)
+                }
+                className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
+              >
+                <option value="none">Does not repeat</option>
+                <option value="monthly-weekday">
+                  Monthly by weekday (e.g., 2nd Sunday of every month)
+                </option>
+                <option value="weekly">Weekly (same day every week)</option>
+                <option value="biweekly">Every 2 weeks</option>
+                <option value="monthly-date">
+                  Monthly by date (e.g., {getOrdinal(Number(formState.date.split('-')[2] || 1))} of every month)
+                </option>
+              </select>
+
+              {formState.repeatFrequency === 'monthly-weekday' && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                      Which week
+                    </label>
+                    <select
+                      value={formState.repeatWeekOfMonth}
+                      onChange={(e) =>
+                        setFormState({
+                          ...formState,
+                          repeatWeekOfMonth: Number(e.target.value) as WeekOfMonth,
+                        })
+                      }
+                      className="w-full rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-brand-600"
+                    >
+                      {WEEK_OF_MONTH_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                      Day of week
+                    </label>
+                    <select
+                      value={formState.repeatWeekday}
+                      onChange={(e) =>
+                        setFormState({
+                          ...formState,
+                          repeatWeekday: Number(e.target.value),
+                        })
+                      }
+                      className="w-full rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-brand-600"
+                    >
+                      {WEEKDAY_NAMES.map((day, idx) => (
+                        <option key={day} value={idx}>
+                          {day}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {(formState.repeatFrequency === 'weekly' ||
+                formState.repeatFrequency === 'biweekly') && (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                    Day of week
+                  </label>
+                  <select
+                    value={formState.repeatWeekday}
+                    onChange={(e) =>
+                      setFormState({
+                        ...formState,
+                        repeatWeekday: Number(e.target.value),
+                      })
+                    }
+                    className="w-full rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-brand-600"
+                  >
+                    {WEEKDAY_NAMES.map((day, idx) => (
+                      <option key={day} value={idx}>
+                        {day}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {formState.repeatFrequency !== 'none' && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                      Repeat Until (Optional — leave blank to repeat ongoing)
+                    </label>
+                    <input
+                      type="date"
+                      min={formState.date}
+                      value={formState.repeatUntilDate}
+                      onChange={(e) =>
+                        setFormState({ ...formState, repeatUntilDate: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-brand-600"
+                    />
+                  </div>
+
+                  {recurrencePreview && (
+                    <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-[11px] text-brand-900">
+                      <div className="font-bold">{recurrencePreview.summary}</div>
+                      {recurrencePreview.nextDates.length > 0 && (
+                        <div className="mt-0.5 text-brand-800/80">
+                          Upcoming:{' '}
+                          {recurrencePreview.nextDates
+                            .map((occ) => `${formatDateShort(occ.date)}, ${occ.date.slice(0, 4)}`)
+                            .join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -533,6 +745,12 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                       <span className="text-xs font-semibold text-slate-500">
                         {formatEventDateRange(evt)} · {formatEventTimeShort(evt)}
                       </span>
+                      {evt.recurrence && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                          <Repeat className="h-3 w-3" />
+                          {formatRecurrenceSummary(evt)}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1 truncate font-display text-base font-bold text-slate-900">
                       {evt.title}

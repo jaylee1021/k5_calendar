@@ -1,6 +1,7 @@
 import {
   DEFAULT_EVENT_CATEGORIES,
   type EventCategoryItem,
+  type EventRecurrence,
   type FinanceCategory,
   type FinanceSettings,
   type FinanceTransaction,
@@ -27,6 +28,7 @@ export interface EventRow {
   grades_json: string;
   description: string;
   organizer: string;
+  recurrence_json?: string | null;
 }
 
 export interface CategoryRow {
@@ -106,6 +108,9 @@ function safeParse<T>(json: string, fallback: T): T {
 }
 
 export function mapEventRow(row: EventRow): PTAEvent {
+  const recurrence = row.recurrence_json
+    ? safeParse<EventRecurrence | undefined>(row.recurrence_json, undefined)
+    : undefined;
   return {
     id: row.id,
     title: row.title,
@@ -119,6 +124,7 @@ export function mapEventRow(row: EventRow): PTAEvent {
     grades: safeParse<GradeLevel[]>(row.grades_json, ['K', '1st', '2nd', '3rd', '4th', '5th']),
     description: row.description,
     organizer: row.organizer,
+    recurrence,
   };
 }
 

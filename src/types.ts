@@ -4,6 +4,22 @@ export const ALL_GRADES: GradeLevel[] = ['K', '1st', '2nd', '3rd', '4th', '5th']
 
 export type EventCategory = string;
 
+export type RecurrenceFrequency =
+  | 'none'
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly-weekday'
+  | 'monthly-date';
+
+export type WeekOfMonth = 1 | 2 | 3 | 4 | -1;
+
+export interface EventRecurrence {
+  frequency: Exclude<RecurrenceFrequency, 'none'>;
+  weekday?: number; // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  weekOfMonth?: WeekOfMonth; // 1st, 2nd, 3rd, 4th, or -1 (Last)
+  untilDate?: string; // YYYY-MM-DD (optional end of recurrence)
+}
+
 export interface PTAEvent {
   id: string;
   title: string;
@@ -17,6 +33,7 @@ export interface PTAEvent {
   grades: GradeLevel[];
   description: string;
   organizer: string;
+  recurrence?: EventRecurrence;
 }
 
 export type FormFieldType =

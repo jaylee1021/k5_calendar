@@ -6,6 +6,7 @@ import {
   Download,
   GraduationCap,
   MapPin,
+  Repeat,
   Settings,
   User,
   X,
@@ -18,6 +19,7 @@ import {
   formatEventTimeRange,
   formatGrades,
 } from '../utils/format';
+import { formatRecurrenceSummary } from '../utils/recurrence';
 
 interface EventDetailModalProps {
   event: PTAEvent | null;
@@ -61,12 +63,20 @@ export function EventDetailModal({
         <div className="border-b border-[#EFEAE0] bg-[#FAF8F4] px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
-                {meta.label}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                  {meta.label}
+                </span>
+                {event.recurrence && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-gold-50 px-2.5 py-0.5 text-xs font-semibold text-brand-900 ring-1 ring-gold-300/60">
+                    <Repeat className="h-3 w-3 text-brand-700" />
+                    {formatRecurrenceSummary(event)}
+                  </span>
+                )}
+              </div>
               <h2
                 id="event-modal-title"
                 className="font-display text-2xl font-bold text-slate-900"

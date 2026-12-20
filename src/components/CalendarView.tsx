@@ -9,6 +9,7 @@ import {
   List,
   MapPin,
   Plus,
+  Repeat,
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
 import {
@@ -26,6 +27,11 @@ import {
   getEventDateSpan,
   getEventEndDate,
 } from '../utils/format';
+import {
+  expandEventOccurrencesInRange,
+  formatRecurrenceSummary,
+  getNextOccurrences,
+} from '../utils/recurrence';
 import { EventDetailModal } from './EventDetailModal';
 
 interface CalendarViewProps {
@@ -120,27 +126,56 @@ export function CalendarView({
   const eventsByDate = useMemo(() => {
     const map: Record<
       string,
-      { event: PTAEvent; dayIndex: number; totalDays: number }[]
+      {
+        event: PTAEvent;
+        occurrenceDate: string;
+        occurrenceEndDate?: string;
+        dayIndex: number;
+        totalDays: number;
+      }[]
     > = {};
+
+    if (calendarDays.length === 0) return map;
+    const rangeStart = calendarDays[0].dateStr;
+    const rangeEnd = calendarDays[calendarDays.length - 1].dateStr;
+
     for (const evt of filteredEvents) {
-      const span = getEventDateSpan(evt);
-      span.forEach((dateStr, idx) => {
-        if (!map[dateStr]) map[dateStr] = [];
-        map[dateStr].push({ event: evt, dayIndex: idx + 1, totalDays: span.length });
-      });
+      const occurrences = expandEventOccurrencesInRange(evt, rangeStart, rangeEnd);
+      for (const occ of occurrences) {
+        const span = getEventDateSpan({ date: occ.date, endDate: occ.endDate });
+        span.forEach((dateStr, idx) => {
+          if (!map[dateStr]) map[dateStr] = [];
+          map[dateStr].push({
+            event: evt,
+            occurrenceDate: occ.date,
+            occurrenceEndDate: occ.endDate,
+            dayIndex: idx + 1,
+            totalDays: span.length,
+          });
+        });
+      }
     }
     return map;
-  }, [filteredEvents]);
+  }, [filteredEvents, calendarDays]);
 
-  const upcomingEvents = useMemo(() => {
+  const agendaEvents = useMemo(() => {
     return filteredEvents
-      .filter((e) => getEventEndDate(e) >= todayStr)
+      .map((evt) => {
+        if (!evt.recurrence) return evt;
+        const nextOcc = getNextOccurrences(evt, todayStr, 1)[0];
+        if (!nextOcc) return evt;
+        return { ...evt, date: nextOcc.date, endDate: nextOcc.endDate };
+      })
       .sort(
         (a, b) =>
           a.date.localeCompare(b.date) ||
           (a.allDay ? '' : a.startTime).localeCompare(b.allDay ? '' : b.startTime)
       );
   }, [filteredEvents, todayStr]);
+
+  const upcomingEvents = useMemo(() => {
+    return agendaEvents.filter((e) => getEventEndDate(e) >= todayStr);
+  }, [agendaEvents, todayStr]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -398,27 +433,39 @@ export function CalendarView({
 
                       {/* Tablet & Desktop: full event pills with safe truncation & wrapping */}
                       <div className="hidden space-y-1 sm:block">
-                        {dayEvents.map(({ event: evt, dayIndex, totalDays }) => {
+                        {dayEvents.map(({ event: evt, occurrenceDate, occurrenceEndDate, dayIndex, totalDays }) => {
                           const meta = getCategoryMeta(evt.category);
                           const hasOpenForm = formEventIds.has(evt.id);
                           return (
                             <button
-                              key={`${evt.id}-${cell.dateStr}`}
+                              key={`${evt.id}-${occurrenceDate}-${cell.dateStr}`}
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedEvent(evt);
+                                setSelectedEvent({
+                                  ...evt,
+                                  date: occurrenceDate,
+                                  endDate: occurrenceEndDate,
+                                });
                               }}
                               className={`group block w-full min-w-0 overflow-hidden rounded-lg border px-1.5 py-1 text-left text-[11px] font-semibold transition hover:shadow-xs ${meta.bg} ${meta.text} ${meta.border}`}
                             >
                               <div className="flex min-w-0 items-center justify-between gap-1">
                                 <span className="min-w-0 flex-1 truncate">{evt.title}</span>
-                                {hasOpenForm && (
-                                  <ClipboardCheck
-                                    className="h-3 w-3 shrink-0 opacity-80"
-                                    aria-label="Sign-up open"
-                                  />
-                                )}
+                                <span className="flex shrink-0 items-center gap-0.5">
+                                  {evt.recurrence && (
+                                    <Repeat
+                                      className="h-2.5 w-2.5 opacity-75"
+                                      aria-label="Repeating event"
+                                    />
+                                  )}
+                                  {hasOpenForm && (
+                                    <ClipboardCheck
+                                      className="h-3 w-3 opacity-80"
+                                      aria-label="Sign-up open"
+                                    />
+                                  )}
+                                </span>
                               </div>
                               <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-1.5 text-[10px] font-medium leading-tight opacity-80">
                                 <span className="truncate">{formatEventTimeShort(evt)}</span>
@@ -455,14 +502,20 @@ export function CalendarView({
                   </p>
                 ) : (
                   <div className="space-y-2.5">
-                    {selectedMobileEvents.map(({ event: evt, dayIndex, totalDays }) => {
+                    {selectedMobileEvents.map(({ event: evt, occurrenceDate, occurrenceEndDate, dayIndex, totalDays }) => {
                       const meta = getCategoryMeta(evt.category);
                       const hasOpenForm = formEventIds.has(evt.id);
                       return (
                         <button
-                          key={`${evt.id}-mobile-card`}
+                          key={`${evt.id}-${occurrenceDate}-mobile-card`}
                           type="button"
-                          onClick={() => setSelectedEvent(evt)}
+                          onClick={() =>
+                            setSelectedEvent({
+                              ...evt,
+                              date: occurrenceDate,
+                              endDate: occurrenceEndDate,
+                            })
+                          }
                           className="block w-full rounded-xl border border-[#E7E2D8] bg-white p-3.5 text-left shadow-xs transition active:scale-[0.99]"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -472,11 +525,19 @@ export function CalendarView({
                               <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
                               {meta.label}
                             </span>
-                            {totalDays > 1 && (
-                              <span className="rounded-full bg-gold-100 px-2 py-0.5 text-[11px] font-bold text-brand-900">
-                                Day {dayIndex} of {totalDays}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5">
+                              {evt.recurrence && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-800">
+                                  <Repeat className="h-3 w-3" />
+                                  Repeats
+                                </span>
+                              )}
+                              {totalDays > 1 && (
+                                <span className="rounded-full bg-gold-100 px-2 py-0.5 text-[11px] font-bold text-brand-900">
+                                  Day {dayIndex} of {totalDays}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <div className="mt-1.5 font-display text-base font-bold text-slate-900">
                             {evt.title}
@@ -513,7 +574,7 @@ export function CalendarView({
                   </p>
                 </div>
               ) : (
-                filteredEvents.map((evt) => {
+                agendaEvents.map((evt) => {
                   const meta = getCategoryMeta(evt.category);
                   const hasOpenForm = formEventIds.has(evt.id);
                   return (
@@ -533,6 +594,12 @@ export function CalendarView({
                           <span className="rounded-full bg-[#F4F0E8] px-2.5 py-0.5 text-xs font-medium text-slate-700">
                             {formatGrades(evt.grades)}
                           </span>
+                          {evt.recurrence && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-gold-50 px-2.5 py-0.5 text-xs font-semibold text-brand-900 ring-1 ring-gold-300/60">
+                              <Repeat className="h-3 w-3 text-brand-700" />
+                              {formatRecurrenceSummary(evt)}
+                            </span>
+                          )}
                           {hasOpenForm && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-800">
                               <ClipboardCheck className="h-3.5 w-3.5" />
@@ -614,6 +681,12 @@ export function CalendarView({
                       <div className="mt-1 text-sm font-bold text-slate-900">
                         {evt.title}
                       </div>
+                      {evt.recurrence && (
+                        <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700">
+                          <Repeat className="h-3 w-3" />
+                          {formatRecurrenceSummary(evt)}
+                        </div>
+                      )}
                       <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
                         <span>{formatEventTimeShort(evt)}</span>
                         {hasOpenForm && (

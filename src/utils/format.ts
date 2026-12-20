@@ -1,4 +1,5 @@
 import { ALL_GRADES, type GradeLevel, type PTAEvent } from '../types';
+import { buildICSRRule } from './recurrence';
 
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -172,6 +173,7 @@ export function downloadICS(event: PTAEvent): void {
     `UID:${event.id}@tcpck5pta.org`,
     dtStartLine,
     dtEndLine,
+    ...(event.recurrence ? [buildICSRRule(event.date, event.recurrence)] : []),
     `SUMMARY:${escapeICS(event.title)}`,
     `LOCATION:${escapeICS(event.location)}`,
     `DESCRIPTION:${escapeICS(event.description)}`,
