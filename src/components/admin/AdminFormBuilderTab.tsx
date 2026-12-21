@@ -484,69 +484,73 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                 No shifts configured. Families will fill out the custom questions directly without picking a slot.
               </p>
             ) : (
-              <div className="mt-4 space-y-2.5">
+              <div className="mt-4 space-y-3">
                 {slots.map((slot) => {
                   const hasSpotLimit = typeof slot.capacity === 'number' && slot.capacity > 0;
                   return (
                     <div
                       key={slot.id}
-                      className="grid grid-cols-1 items-center gap-2 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3 sm:grid-cols-12"
+                      className="space-y-2.5 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4"
                     >
-                      <input
-                        type="text"
-                        value={slot.label}
-                        onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
-                        placeholder="Slot name (e.g., Check-In Table)"
-                        className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-4"
-                      />
-                      <input
-                        type="text"
-                        value={slot.timeRange ?? ''}
-                        onChange={(e) => updateSlot(slot.id, { timeRange: e.target.value })}
-                        placeholder="Time (optional)"
-                        className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-3"
-                      />
-                      <div className="flex items-center gap-2 sm:col-span-4">
-                        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                          <input
-                            type="checkbox"
-                            checked={hasSpotLimit}
-                            onChange={(e) =>
-                              updateSlot(slot.id, {
-                                capacity: e.target.checked ? 4 : undefined,
-                              })
-                            }
-                            className="h-3.5 w-3.5 rounded accent-brand-700"
-                          />
-                          <span>Limit spots</span>
-                        </label>
-                        {hasSpotLimit ? (
-                          <input
-                            type="number"
-                            min={1}
-                            max={500}
-                            value={slot.capacity ?? ''}
-                            onChange={(e) =>
-                              updateSlot(slot.id, {
-                                capacity: Math.max(1, Number(e.target.value) || 1),
-                              })
-                            }
-                            className="w-20 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1.5 text-xs font-bold"
-                            aria-label="Max spots"
-                          />
-                        ) : (
-                          <span className="text-[11px] italic text-slate-400">No limit</span>
-                        )}
-                      </div>
-                      <div className="flex justify-end sm:col-span-1">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={slot.label}
+                          onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
+                          placeholder="Shift or RSVP option name (e.g., Check-In Table, Food Preparation)"
+                          className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                        />
                         <button
                           type="button"
                           onClick={() => removeSlot(slot.id)}
-                          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                          className="shrink-0 rounded-xl p-2 text-rose-600 transition hover:bg-rose-50"
                           title="Remove slot"
+                          aria-label="Remove slot"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-12">
+                        <input
+                          type="text"
+                          value={slot.timeRange ?? ''}
+                          onChange={(e) => updateSlot(slot.id, { timeRange: e.target.value })}
+                          placeholder="Time or extra details (optional, e.g., 5:30 PM – 6:30 PM)"
+                          className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-800 outline-none focus:border-brand-600 sm:col-span-7"
+                        />
+                        <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#EFEAE0] bg-white px-3 py-2 sm:col-span-5">
+                          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={hasSpotLimit}
+                              onChange={(e) =>
+                                updateSlot(slot.id, {
+                                  capacity: e.target.checked ? 4 : undefined,
+                                })
+                              }
+                              className="h-4 w-4 rounded accent-brand-700"
+                            />
+                            <span>Limit spots</span>
+                          </label>
+                          {hasSpotLimit ? (
+                            <input
+                              type="number"
+                              min={1}
+                              max={500}
+                              value={slot.capacity ?? ''}
+                              onChange={(e) =>
+                                updateSlot(slot.id, {
+                                  capacity: Math.max(1, Number(e.target.value) || 1),
+                                })
+                              }
+                              className="w-20 rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2.5 py-1 text-sm font-bold text-slate-900 outline-none focus:border-brand-600"
+                              aria-label="Max spots"
+                            />
+                          ) : (
+                            <span className="text-xs italic text-slate-400">No limit</span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
