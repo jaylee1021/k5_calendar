@@ -156,6 +156,7 @@ function PTAAppShell() {
         {route.section === 'signups' && (
           <SignUpView
             initialEventId={route.signUpEventId}
+            onSelectEvent={handleOpenSignUpForEvent}
             onGoToAdminFormBuilder={() => handleGoToAdmin('forms')}
             onEditFormInAdmin={(eventId) => handleGoToAdmin('forms', eventId)}
             onViewSubmissionsInAdmin={(eventId) =>

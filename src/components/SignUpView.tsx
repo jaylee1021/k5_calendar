@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Clock,
   Edit3,
+  Link2,
   Lock,
   MapPin,
   Plus,
@@ -16,12 +17,14 @@ import { usePTA } from '../context/PTAContext';
 import type { SignUpForm } from '../types';
 import {
   formatDateLong,
+  formatDateShort,
   formatEventDateRange,
   formatEventTimeRange,
 } from '../utils/format';
 
 interface SignUpViewProps {
   initialEventId?: string | null;
+  onSelectEvent: (eventId: string) => void;
   onGoToAdminFormBuilder: () => void;
   onEditFormInAdmin: (eventId: string) => void;
   onViewSubmissionsInAdmin: (eventId: string) => void;
@@ -29,6 +32,7 @@ interface SignUpViewProps {
 
 export function SignUpView({
   initialEventId,
+  onSelectEvent,
   onGoToAdminFormBuilder,
   onEditFormInAdmin,
   onViewSubmissionsInAdmin,
@@ -83,6 +87,7 @@ export function SignUpView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedName, setJustSubmittedName] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Reset form inputs when switching forms
   useEffect(() => {
@@ -90,7 +95,24 @@ export function SignUpView({
     setFieldValues({});
     setErrorMsg(null);
     setJustSubmittedName(null);
+    setCopiedLink(false);
   }, [activeItem?.form.id]);
+
+  const handleSelectEventForm = (formId: string, eventId: string) => {
+    setSelectedFormId(formId);
+    onSelectEvent(eventId);
+  };
+
+  const handleCopyShareLink = async (eventId: string) => {
+    const shareUrl = `${window.location.origin}/signups?event=${encodeURIComponent(eventId)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      window.prompt('Copy sign-up link:', shareUrl);
+    }
+  };
 
   const toggleSlot = (slotId: string) => {
     setSelectedSlotIds((prev) =>
@@ -190,31 +212,56 @@ export function SignUpView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs md:flex-row md:items-center">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">
-            Volunteers & Family RSVPs
-          </span>
-          <h1 className="mt-2 font-display text-3xl font-bold text-slate-900">
-            Event Sign-Ups
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Lend a hand at school events, donate treats, or RSVP for upcoming K5 family nights.
-          </p>
+    <div className="mx-auto max-w-3xl space-y-4">
+      {/* Compact Event Selector Strip (always on top, no bulky page header) */}
+      {formItems.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {formItems.map(({ form, event }) => {
+            const isSelected = activeItem?.form.id === form.id;
+            const meta = getCategoryMeta(event.category);
+            return (
+              <button
+                key={form.id}
+                type="button"
+                onClick={() => handleSelectEventForm(form.id, event.id)}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
+                  isSelected
+                    ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
+                    : 'border-[#E7E2D8] bg-white text-slate-700 hover:border-brand-300 hover:bg-[#FAF8F4]'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    isSelected ? 'bg-gold-400' : meta.dot
+                  }`}
+                />
+                <span className="max-w-[200px] truncate">{event.title}</span>
+                <span
+                  className={`text-[11px] font-medium ${
+                    isSelected ? 'text-white/80' : 'text-slate-400'
+                  }`}
+                >
+                  {formatDateShort(event.date)}
+                </span>
+                {!form.isOpen && (
+                  <Lock className={`h-3 w-3 ${isSelected ? 'text-white/80' : 'text-slate-400'}`} />
+                )}
+              </button>
+            );
+          })}
+
+          {isAdminAuthenticated && (
+            <button
+              type="button"
+              onClick={onGoToAdminFormBuilder}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-brand-300 bg-brand-50/70 px-3 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Form
+            </button>
+          )}
         </div>
-        {isAdminAuthenticated && (
-          <button
-            type="button"
-            onClick={onGoToAdminFormBuilder}
-            className="inline-flex items-center gap-1.5 self-start rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-[#EFEAE0] md:self-auto"
-          >
-            <Plus className="h-4 w-4 text-brand-700" />
-            Build a New Sign-Up Form
-          </button>
-        )}
-      </div>
+      )}
 
       {formItems.length === 0 ? (
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-12 text-center shadow-xs">
@@ -239,111 +286,54 @@ export function SignUpView({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Rail: Event Form Picker */}
-          <div className="space-y-3 lg:col-span-4">
-            <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-slate-500">
-              Active Event Forms ({formItems.length})
-            </h2>
-            {formItems.map(({ form, event }) => {
-              const isSelected = activeItem?.form.id === form.id;
-              const subsCount = submissions.filter((s) => s.formId === form.id).length;
-              const allSlotsCapped =
-                form.slots.length > 0 &&
-                form.slots.every((s) => typeof s.capacity === 'number' && s.capacity > 0);
-              const totalSpots = allSlotsCapped
-                ? form.slots.reduce((sum, s) => sum + (s.capacity ?? 0), 0)
-                : 0;
-              const pct = totalSpots > 0 ? Math.min(100, Math.round((subsCount / totalSpots) * 100)) : 0;
-              const meta = getCategoryMeta(event.category);
-
-              return (
-                <button
-                  key={form.id}
-                  type="button"
-                  onClick={() => setSelectedFormId(form.id)}
-                  className={`block w-full rounded-2xl border p-4 text-left transition ${
-                    isSelected
-                      ? 'border-brand-600 bg-white ring-2 ring-brand-600/15 shadow-sm'
-                      : 'border-[#E7E2D8] bg-white hover:border-brand-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
-                    >
-                      {meta.label}
-                    </span>
-                    {form.isOpen ? (
-                      <span className="text-[11px] font-bold text-emerald-700">Open</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500">
-                        <Lock className="h-3 w-3" /> Closed
+        activeItem && (
+          <div className="space-y-5">
+            <div className="overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-xs">
+              {/* Designated Event Sign-Up Header */}
+              <div className="border-b border-[#EFEAE0] bg-[#FAF8F4] px-5 py-5 sm:px-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-brand-700">
+                    {activeItem.event.title}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeItem.form.deadline && (
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                        Sign up by {formatDateLong(activeItem.form.deadline)}
                       </span>
                     )}
-                  </div>
-
-                  <div className="mt-2 font-display text-lg font-bold text-slate-900">
-                    {form.title}
-                  </div>
-                  <div className="mt-1 text-xs font-medium text-slate-500">
-                    {event.title} · {formatEventDateRange(event)}
-                  </div>
-
-                  {totalSpots > 0 ? (
-                    <div className="mt-3">
-                      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                        <span>{subsCount} signed up</span>
-                        <span>{Math.max(0, totalSpots - subsCount)} spots left</span>
-                      </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-[#EFEAE0]">
-                        <div
-                          className="h-full rounded-full bg-brand-600 transition-all"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="mt-3 text-xs font-semibold text-brand-700">
-                      {subsCount} response{subsCount === 1 ? '' : 's'} collected
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Right Panel: Selected Form */}
-          {activeItem && (
-            <div className="space-y-6 lg:col-span-8">
-              <div className="overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-xs">
-                {/* Form Header */}
-                <div className="border-b border-[#EFEAE0] bg-[#FAF8F4] px-6 py-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-brand-700">
-                      {activeItem.event.title}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {activeItem.form.deadline && (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                          Sign up by {formatDateLong(activeItem.form.deadline)}
-                        </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyShareLink(activeItem.event.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-[#F4F0E8]"
+                      title="Copy direct link to this event's sign-up form"
+                    >
+                      {copiedLink ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Link2 className="h-3.5 w-3.5" />
+                          Copy Link
+                        </>
                       )}
-                      {isAdminAuthenticated && (
-                        <button
-                          type="button"
-                          onClick={() => onEditFormInAdmin(activeItem.event.id)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-3 py-1 text-xs font-bold text-brand-800 shadow-2xs transition hover:bg-brand-50"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          Edit Form
-                        </button>
-                      )}
-                    </div>
+                    </button>
+                    {isAdminAuthenticated && (
+                      <button
+                        type="button"
+                        onClick={() => onEditFormInAdmin(activeItem.event.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-3 py-1 text-xs font-bold text-brand-800 shadow-2xs transition hover:bg-brand-50"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Edit Form
+                      </button>
+                    )}
                   </div>
-                  <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
-                    {activeItem.form.title}
-                  </h2>
+                </div>
+                <h1 className="mt-1.5 font-display text-2xl font-bold text-slate-900">
+                  {activeItem.form.title}
+                </h1>
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
                     {activeItem.form.description}
                   </p>
@@ -683,9 +673,8 @@ export function SignUpView({
                   )}
                 </div>
               )}
-            </div>
-          )}
-        </div>
+          </div>
+        )
       )}
     </div>
   );
