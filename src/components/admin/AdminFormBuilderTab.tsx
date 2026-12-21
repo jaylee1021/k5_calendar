@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +19,7 @@ import { downloadCSV, formatEventDateRange, generateId } from '../../utils/forma
 
 interface AdminFormBuilderTabProps {
   preselectedEventId?: string | null;
+  scrollToSubmissions?: boolean;
   onOpenLiveSignUp?: (eventId: string) => void;
 }
 
@@ -34,6 +35,7 @@ const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
 
 export function AdminFormBuilderTab({
   preselectedEventId,
+  scrollToSubmissions = false,
   onOpenLiveSignUp,
 }: AdminFormBuilderTabProps) {
   const {
@@ -68,6 +70,19 @@ export function AdminFormBuilderTab({
 
   const selectedEvent = events.find((e) => e.id === selectedEventId) ?? null;
   const existingForm = signUpForms.find((f) => f.eventId === selectedEventId) ?? null;
+  const submissionsSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (scrollToSubmissions && existingForm && submissionsSectionRef.current) {
+      const timer = setTimeout(() => {
+        submissionsSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [scrollToSubmissions, existingForm?.id]);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -816,7 +831,11 @@ export function AdminFormBuilderTab({
 
       {/* Submissions Roster for Selected Event */}
       {existingForm && (
-        <div className="overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-xs">
+        <div
+          ref={submissionsSectionRef}
+          id="submitted-signups"
+          className="scroll-mt-24 overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-xs"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEAE0] bg-[#FAF8F4] px-6 py-4">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-brand-700" />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -23,12 +24,14 @@ interface SignUpViewProps {
   initialEventId?: string | null;
   onGoToAdminFormBuilder: () => void;
   onEditFormInAdmin: (eventId: string) => void;
+  onViewSubmissionsInAdmin: (eventId: string) => void;
 }
 
 export function SignUpView({
   initialEventId,
   onGoToAdminFormBuilder,
   onEditFormInAdmin,
+  onViewSubmissionsInAdmin,
 }: SignUpViewProps) {
   const {
     events,
@@ -621,14 +624,24 @@ export function SignUpView({
               {/* Admin-Only Sign-Up Roster */}
               {isAdminAuthenticated && (
                 <div className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-                      <Users className="h-5 w-5 text-brand-700" />
-                      Who's Signed Up ({activeSubmissions.length})
-                    </h3>
-                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-800">
-                      Admin Only
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                        <Users className="h-5 w-5 text-brand-700" />
+                        Who's Signed Up ({activeSubmissions.length})
+                      </h3>
+                      <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-800">
+                        Admin Only
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onViewSubmissionsInAdmin(activeItem.event.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-brand-800"
+                    >
+                      View Submitted Sign-Ups
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
                   </div>
 
                   {activeSubmissions.length === 0 ? (

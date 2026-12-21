@@ -12,12 +12,14 @@ interface RouteState {
   signUpEventId: string | null;
   adminTab: AdminTab;
   adminFormEventId: string | null;
+  scrollToSubmissions?: boolean;
 }
 
 function parseRouteFromLocation(): RouteState {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(window.location.search);
   const eventParam = params.get('event');
+  const sectionParam = params.get('section');
 
   if (pathname === '/signups') {
     return {
@@ -46,6 +48,7 @@ function parseRouteFromLocation(): RouteState {
       signUpEventId: null,
       adminTab,
       adminFormEventId: adminTab === 'forms' ? eventParam : null,
+      scrollToSubmissions: adminTab === 'forms' && sectionParam === 'submissions',
     };
   }
 
@@ -68,9 +71,14 @@ function buildUrlFromRoute(route: RouteState): string {
   }
   if (route.section === 'admin') {
     const base = `/admin/${route.adminTab}`;
-    return route.adminTab === 'forms' && route.adminFormEventId
-      ? `${base}?event=${encodeURIComponent(route.adminFormEventId)}`
-      : base;
+    if (route.adminTab === 'forms') {
+      const qs = new URLSearchParams();
+      if (route.adminFormEventId) qs.set('event', route.adminFormEventId);
+      if (route.scrollToSubmissions) qs.set('section', 'submissions');
+      const qStr = qs.toString();
+      return qStr ? `${base}?${qStr}` : base;
+    }
+    return base;
   }
   return '/';
 }
@@ -95,7 +103,9 @@ function PTAAppShell() {
       window.history.pushState(null, '', nextUrl);
     }
     setRoute(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!next.scrollToSubmissions) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, []);
 
   const handleNavigateSection = (section: NavSection) => {
@@ -116,12 +126,17 @@ function PTAAppShell() {
     });
   };
 
-  const handleGoToAdmin = (tab: AdminTab, formEventId: string | null = null) => {
+  const handleGoToAdmin = (
+    tab: AdminTab,
+    formEventId: string | null = null,
+    scrollToSubmissions = false
+  ) => {
     navigate({
       section: 'admin',
       signUpEventId: null,
       adminTab: tab,
       adminFormEventId: formEventId,
+      scrollToSubmissions,
     });
   };
 
@@ -143,6 +158,9 @@ function PTAAppShell() {
             initialEventId={route.signUpEventId}
             onGoToAdminFormBuilder={() => handleGoToAdmin('forms')}
             onEditFormInAdmin={(eventId) => handleGoToAdmin('forms', eventId)}
+            onViewSubmissionsInAdmin={(eventId) =>
+              handleGoToAdmin('forms', eventId, true)
+            }
           />
         )}
 
@@ -154,6 +172,7 @@ function PTAAppShell() {
           <AdminPortal
             initialTab={route.adminTab}
             initialFormEventId={route.adminFormEventId}
+            scrollToSubmissions={route.scrollToSubmissions}
             onTabChange={(tab, eventId) => handleGoToAdmin(tab, eventId ?? null)}
             onOpenLiveSignUp={handleOpenSignUpForEvent}
           />

@@ -21,6 +21,7 @@ export type AdminTab = 'events' | 'forms' | 'finance';
 interface AdminPortalProps {
   initialTab?: AdminTab;
   initialFormEventId?: string | null;
+  scrollToSubmissions?: boolean;
   onTabChange?: (tab: AdminTab, formEventId?: string | null) => void;
   onOpenLiveSignUp?: (eventId: string) => void;
 }
@@ -28,6 +29,7 @@ interface AdminPortalProps {
 export function AdminPortal({
   initialTab = 'events',
   initialFormEventId = null,
+  scrollToSubmissions = false,
   onTabChange,
   onOpenLiveSignUp,
 }: AdminPortalProps) {
@@ -273,6 +275,7 @@ export function AdminPortal({
       {activeTab === 'forms' && (
         <AdminFormBuilderTab
           preselectedEventId={formTargetEventId}
+          scrollToSubmissions={scrollToSubmissions}
           onOpenLiveSignUp={onOpenLiveSignUp}
         />
       )}
