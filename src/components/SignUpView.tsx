@@ -137,7 +137,9 @@ export function SignUpView({
       const slot = form.slots.find((s) => s.id === slotId);
       const taken = slotCounts[slotId] ?? 0;
       if (slot && typeof slot.capacity === 'number' && slot.capacity > 0 && taken >= slot.capacity) {
-        setErrorMsg(`Sorry, "${slot.label}" just filled up! Please uncheck it or pick another slot.`);
+        setErrorMsg(
+          `Sorry, "${slot.title?.trim() || slot.label}" just filled up! Please uncheck it or pick another slot.`
+        );
         return;
       }
     }
@@ -439,9 +441,18 @@ export function SignUpView({
                                     >
                                       {isPicked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
                                     </span>
-                                    <span className="text-sm font-bold text-slate-900">
-                                      {slot.label}
-                                    </span>
+                                    <div>
+                                      <div className="text-sm font-bold text-slate-900">
+                                        {slot.title?.trim() || slot.label}
+                                      </div>
+                                      {slot.title?.trim() &&
+                                        slot.label.trim() &&
+                                        slot.title.trim() !== slot.label.trim() && (
+                                          <div className="mt-0.5 text-xs leading-snug text-slate-600">
+                                            {slot.label}
+                                          </div>
+                                        )}
+                                    </div>
                                   </div>
                                   {hasLimit && (
                                     <span
@@ -662,7 +673,7 @@ export function SignUpView({
                             </span>
                             {slot && (
                               <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
-                                {slot.label}
+                                {slot.title?.trim() || slot.label}
                               </span>
                             )}
                           </div>

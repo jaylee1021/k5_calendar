@@ -137,9 +137,27 @@ export function AdminFormBuilderTab({
     if (!selectedEvent) return;
     setTitle(`${selectedEvent.title} — Volunteer Sign-Up`);
     setSlots([
-      { id: generateId('slot'), label: 'Event Setup Crew', timeRange: '30 mins before start', capacity: 4 },
-      { id: generateId('slot'), label: 'Welcome & Activity Table', timeRange: 'During event', capacity: 6 },
-      { id: generateId('slot'), label: 'Cleanup Crew', timeRange: '30 mins after end', capacity: 4 },
+      {
+        id: generateId('slot'),
+        title: 'Setup Crew',
+        label: 'Help set up tables, signs, and supplies before the event',
+        timeRange: '30 mins before start',
+        capacity: 4,
+      },
+      {
+        id: generateId('slot'),
+        title: 'Welcome Table',
+        label: 'Greet families and help run the activity / check-in table',
+        timeRange: 'During event',
+        capacity: 6,
+      },
+      {
+        id: generateId('slot'),
+        title: 'Cleanup Crew',
+        label: 'Help pack up supplies and tidy the space after the event',
+        timeRange: '30 mins after end',
+        capacity: 4,
+      },
     ]);
     setFields([
       {
@@ -169,7 +187,12 @@ export function AdminFormBuilderTab({
     if (!selectedEvent) return;
     setTitle(`${selectedEvent.title} — Family RSVP`);
     setSlots([
-      { id: generateId('slot'), label: 'Family Attending', timeRange: 'General Admission' },
+      {
+        id: generateId('slot'),
+        title: 'Family Attending',
+        label: 'Count our family in for this event!',
+        timeRange: 'General Admission',
+      },
     ]);
     setFields([
       {
@@ -200,7 +223,7 @@ export function AdminFormBuilderTab({
   const addSlot = () => {
     setSlots((prev) => [
       ...prev,
-      { id: generateId('slot'), label: '', timeRange: '', capacity: undefined },
+      { id: generateId('slot'), title: '', label: '', timeRange: '', capacity: undefined },
     ]);
   };
 
@@ -251,16 +274,21 @@ export function AdminFormBuilderTab({
     if (!selectedEventId || !title.trim()) return;
 
     const cleanSlots = slots
-      .filter((s) => s.label.trim() !== '')
-      .map((s) => ({
-        id: s.id,
-        label: s.label.trim(),
-        timeRange: s.timeRange?.trim() || undefined,
-        capacity:
-          typeof s.capacity === 'number' && s.capacity > 0
-            ? Math.max(1, Math.floor(s.capacity))
-            : undefined,
-      }));
+      .filter((s) => (s.title?.trim() || s.label.trim()) !== '')
+      .map((s) => {
+        const cleanTitle = s.title?.trim() || undefined;
+        const cleanLabel = s.label.trim() || cleanTitle || '';
+        return {
+          id: s.id,
+          title: cleanTitle,
+          label: cleanLabel,
+          timeRange: s.timeRange?.trim() || undefined,
+          capacity:
+            typeof s.capacity === 'number' && s.capacity > 0
+              ? Math.max(1, Math.floor(s.capacity))
+              : undefined,
+        };
+      });
 
     const cleanFields = fields
       .filter((f) => f.label.trim() !== '')
@@ -318,7 +346,8 @@ export function AdminFormBuilderTab({
       ...existingForm.fields.map((f) => f.label),
     ];
     const rows = eventSubmissions.map((sub) => {
-      const slotLabel = existingForm.slots.find((s) => s.id === sub.slotId)?.label ?? '';
+      const slot = existingForm.slots.find((s) => s.id === sub.slotId);
+      const slotLabel = slot ? slot.title?.trim() || slot.label : '';
       return [
         new Date(sub.submittedAt).toLocaleString(),
         sub.respondentName,
@@ -522,18 +551,37 @@ export function AdminFormBuilderTab({
                       key={slot.id}
                       className="space-y-2.5 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4"
                     >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={slot.label}
-                          onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
-                          placeholder="Shift or RSVP option name (e.g., Check-In Table, Food Preparation)"
-                          className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
-                        />
+                      <div className="flex items-start gap-2">
+                        <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-12">
+                          <div className="sm:col-span-5">
+                            <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                              Slot Title (shown in Submitted Sign-Ups)
+                            </label>
+                            <input
+                              type="text"
+                              value={slot.title ?? ''}
+                              onChange={(e) => updateSlot(slot.id, { title: e.target.value })}
+                              placeholder="e.g., Food Prep, Setup Crew"
+                              className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm font-bold text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                            />
+                          </div>
+                          <div className="sm:col-span-7">
+                            <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                              Option Description / Question (shown to parents)
+                            </label>
+                            <input
+                              type="text"
+                              value={slot.label}
+                              onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
+                              placeholder="e.g., Help prepare snacks or bring 2 dozen nut-free cookies"
+                              className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                            />
+                          </div>
+                        </div>
                         <button
                           type="button"
                           onClick={() => removeSlot(slot.id)}
-                          className="shrink-0 rounded-xl p-2 text-rose-600 transition hover:bg-rose-50"
+                          className="mt-5 shrink-0 rounded-xl p-2 text-rose-600 transition hover:bg-rose-50"
                           title="Remove slot"
                           aria-label="Remove slot"
                         >
@@ -759,29 +807,39 @@ export function AdminFormBuilderTab({
               </h4>
               <p className="mt-1 text-xs text-slate-600">{description}</p>
 
-              {slots.filter((s) => s.label.trim()).length > 0 && (
+              {slots.filter((s) => (s.title?.trim() || s.label.trim()) !== '').length > 0 && (
                 <div className="mt-4 space-y-2">
                   <div className="text-xs font-bold text-slate-700">Available Slots</div>
                   {slots
-                    .filter((s) => s.label.trim())
-                    .map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex items-center justify-between rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2 text-xs"
-                      >
-                        <div>
-                          <div className="font-bold text-slate-800">{s.label}</div>
-                          {s.timeRange && (
-                            <div className="text-[11px] text-slate-500">{s.timeRange}</div>
+                    .filter((s) => (s.title?.trim() || s.label.trim()) !== '')
+                    .map((s) => {
+                      const heading = s.title?.trim() || s.label.trim();
+                      const detail =
+                        s.title?.trim() && s.label.trim() && s.title.trim() !== s.label.trim()
+                          ? s.label.trim()
+                          : null;
+                      return (
+                        <div
+                          key={s.id}
+                          className="flex items-start justify-between gap-2 rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2 text-xs"
+                        >
+                          <div>
+                            <div className="font-bold text-slate-800">{heading}</div>
+                            {detail && (
+                              <div className="mt-0.5 text-[11px] text-slate-600">{detail}</div>
+                            )}
+                            {s.timeRange && (
+                              <div className="mt-0.5 text-[11px] text-slate-500">{s.timeRange}</div>
+                            )}
+                          </div>
+                          {typeof s.capacity === 'number' && s.capacity > 0 && (
+                            <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                              {s.capacity} spots
+                            </span>
                           )}
                         </div>
-                        {typeof s.capacity === 'number' && s.capacity > 0 && (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                            {s.capacity} spots
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                 </div>
               )}
 
@@ -902,7 +960,7 @@ export function AdminFormBuilderTab({
                         {existingForm.slots.length > 0 && (
                           <td className="px-5 py-3">
                             <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800">
-                              {slot?.label ?? '—'}
+                              {slot ? slot.title?.trim() || slot.label : '—'}
                             </span>
                           </td>
                         )}

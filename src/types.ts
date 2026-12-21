@@ -56,7 +56,8 @@ export interface FormField {
 
 export interface VolunteerSlot {
   id: string;
-  label: string;
+  title?: string; // Short title shown in Submitted Sign-Ups table & chips (e.g., "Food Prep")
+  label: string; // Full option text / description shown on the Sign-Up form
   timeRange?: string;
   capacity?: number; // Optional max spots; omit for unlimited / hidden spot counter
 }
