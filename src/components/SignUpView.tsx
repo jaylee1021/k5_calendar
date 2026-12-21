@@ -593,45 +593,47 @@ export function SignUpView({
                 )}
               </div>
 
-              {/* Community Sign-Up Roster */}
-              <div className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-                    <Users className="h-5 w-5 text-brand-700" />
-                    Who's Signed Up ({activeSubmissions.length})
-                  </h3>
-                  <span className="text-xs text-slate-500">
-                    Emails kept private for admins
-                  </span>
-                </div>
-
-                {activeSubmissions.length === 0 ? (
-                  <p className="mt-3 text-sm text-slate-500">
-                    Be the first parent or family to sign up for this event!
-                  </p>
-                ) : (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {activeSubmissions.map((sub) => {
-                      const slot = activeItem.form.slots.find((s) => s.id === sub.slotId);
-                      return (
-                        <div
-                          key={sub.id}
-                          className="inline-flex items-center gap-2 rounded-full border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-1.5 text-xs"
-                        >
-                          <span className="font-bold text-slate-800">
-                            {sub.respondentName}
-                          </span>
-                          {slot && (
-                            <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
-                              {slot.label}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
+              {/* Admin-Only Sign-Up Roster */}
+              {isAdminAuthenticated && (
+                <div className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                      <Users className="h-5 w-5 text-brand-700" />
+                      Who's Signed Up ({activeSubmissions.length})
+                    </h3>
+                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-800">
+                      Admin Only
+                    </span>
                   </div>
-                )}
-              </div>
+
+                  {activeSubmissions.length === 0 ? (
+                    <p className="mt-3 text-sm text-slate-500">
+                      No sign-ups received for this event yet.
+                    </p>
+                  ) : (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {activeSubmissions.map((sub) => {
+                        const slot = activeItem.form.slots.find((s) => s.id === sub.slotId);
+                        return (
+                          <div
+                            key={sub.id}
+                            className="inline-flex items-center gap-2 rounded-full border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-1.5 text-xs"
+                          >
+                            <span className="font-bold text-slate-800">
+                              {sub.respondentName}
+                            </span>
+                            {slot && (
+                              <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                                {slot.label}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

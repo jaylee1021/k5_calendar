@@ -201,7 +201,7 @@ app.post('/api/submissions', async (c) => {
       formId: form.id,
       eventId: form.eventId,
       slotId: body.slotId ?? undefined,
-      respondentName: body.respondentName.trim(),
+      respondentName: isAdmin ? body.respondentName.trim() : '',
       respondentEmail: isAdmin ? cleanEmail : '',
       responses: isAdmin ? cleanResponses : {},
       submittedAt,

@@ -159,7 +159,7 @@ export function mapSubmissionRow(row: SubmissionRow, includePrivate: boolean): S
     formId: row.form_id,
     eventId: row.event_id,
     slotId: row.slot_id ?? undefined,
-    respondentName: row.respondent_name,
+    respondentName: includePrivate ? row.respondent_name : '',
     respondentEmail: includePrivate ? row.respondent_email : '',
     responses: includePrivate ? safeParse<Record<string, string | boolean>>(row.responses_json, {}) : {},
     submittedAt: row.submitted_at,
