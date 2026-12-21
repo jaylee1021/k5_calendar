@@ -107,6 +107,10 @@ export function AdminEventsTab({
     setFormState((prev) => ({ ...prev, grades: [...ALL_GRADES] }));
   };
 
+  const handleDeselectAllGrades = () => {
+    setFormState((prev) => ({ ...prev, grades: [] }));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formState.title.trim() || !formState.date || !formState.location.trim() || !formState.category) return;
@@ -726,13 +730,25 @@ export function AdminEventsTab({
                 <label className="text-xs font-semibold text-slate-700">
                   Target Grade Levels
                 </label>
-                <button
-                  type="button"
-                  onClick={handleSelectAllGrades}
-                  className="text-[11px] font-semibold text-brand-700 hover:underline"
-                >
-                  Select All K5
-                </button>
+                <div className="flex items-center gap-2 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={handleSelectAllGrades}
+                    disabled={formState.grades.length === ALL_GRADES.length}
+                    className="text-brand-700 hover:underline disabled:cursor-default disabled:text-slate-400 disabled:no-underline"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-slate-300">·</span>
+                  <button
+                    type="button"
+                    onClick={handleDeselectAllGrades}
+                    disabled={formState.grades.length === 0}
+                    className="text-slate-600 hover:text-slate-900 hover:underline disabled:cursor-default disabled:text-slate-300 disabled:no-underline"
+                  >
+                    Deselect All
+                  </button>
+                </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {ALL_GRADES.map((grade) => {
