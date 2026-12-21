@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   Clock,
   Download,
+  Edit3,
   GraduationCap,
   MapPin,
   Repeat,
@@ -26,6 +27,7 @@ interface EventDetailModalProps {
   onClose: () => void;
   onOpenSignUp: (eventId: string) => void;
   onCreateFormInAdmin: (eventId: string) => void;
+  onEditEventInAdmin: (eventId: string) => void;
 }
 
 export function EventDetailModal({
@@ -33,6 +35,7 @@ export function EventDetailModal({
   onClose,
   onOpenSignUp,
   onCreateFormInAdmin,
+  onEditEventInAdmin,
 }: EventDetailModalProps) {
   const { getFormByEventId, getCategoryMeta, submissions, isAdminAuthenticated } = usePTA();
 
@@ -195,7 +198,7 @@ export function EventDetailModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-[#EFEAE0] bg-[#FAF8F4] px-6 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] bg-[#FAF8F4] px-6 py-3.5">
           <button
             type="button"
             onClick={() => downloadICS(event)}
@@ -204,13 +207,28 @@ export function EventDetailModal({
             <Download className="h-3.5 w-3.5" />
             Add to Calendar (.ics)
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-4 py-1.5 text-xs font-semibold text-slate-600 hover:bg-[#EFEAE0]"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            {isAdminAuthenticated && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEditEventInAdmin(event.id);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit Event
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-4 py-1.5 text-xs font-semibold text-slate-600 hover:bg-[#EFEAE0]"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

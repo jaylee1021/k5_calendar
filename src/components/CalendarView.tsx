@@ -38,6 +38,7 @@ interface CalendarViewProps {
   onOpenSignUp: (eventId: string) => void;
   onGoToAdminEvents: () => void;
   onCreateFormInAdmin: (eventId: string) => void;
+  onEditEventInAdmin: (eventId: string) => void;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -46,6 +47,7 @@ export function CalendarView({
   onOpenSignUp,
   onGoToAdminEvents,
   onCreateFormInAdmin,
+  onEditEventInAdmin,
 }: CalendarViewProps) {
   const { events, eventCategories, getCategoryMeta, signUpForms, isAdminAuthenticated } = usePTA();
 
@@ -726,6 +728,7 @@ export function CalendarView({
         onClose={() => setSelectedEvent(null)}
         onOpenSignUp={onOpenSignUp}
         onCreateFormInAdmin={onCreateFormInAdmin}
+        onEditEventInAdmin={onEditEventInAdmin}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarPlus,
   CheckCircle2,
@@ -39,6 +39,7 @@ import {
 } from '../../utils/recurrence';
 
 interface AdminEventsTabProps {
+  initialEditEventId?: string | null;
   onOpenFormBuilderForEvent: (eventId: string) => void;
 }
 
@@ -63,7 +64,10 @@ const emptyEventForm = {
   repeatUntilDate: '',
 };
 
-export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProps) {
+export function AdminEventsTab({
+  initialEditEventId = null,
+  onOpenFormBuilderForEvent,
+}: AdminEventsTabProps) {
   const {
     events,
     eventCategories,
@@ -80,6 +84,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formState, setFormState] = useState(emptyEventForm);
   const [toast, setToast] = useState<string | null>(null);
+  const appliedEditIdRef = useRef<string | null>(null);
 
   // Add / Edit Category modal state
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -223,6 +228,19 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
     setEditingId(null);
     setFormState(emptyEventForm);
   };
+
+  useEffect(() => {
+    if (!initialEditEventId) {
+      appliedEditIdRef.current = null;
+      return;
+    }
+    if (appliedEditIdRef.current === initialEditEventId) return;
+    const match = events.find((e) => e.id === initialEditEventId);
+    if (match) {
+      appliedEditIdRef.current = initialEditEventId;
+      startEdit(match);
+    }
+  }, [initialEditEventId, events]);
 
   const handleDelete = async (evt: PTAEvent) => {
     if (
