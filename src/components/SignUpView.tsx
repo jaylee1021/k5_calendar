@@ -150,10 +150,6 @@ export function SignUpView({
       setErrorMsg('Please enter your full name and email address.');
       return;
     }
-    if (form.slots.length > 0 && selectedSlotIds.length === 0) {
-      setErrorMsg('Please check at least one volunteer slot or RSVP option.');
-      return;
-    }
     for (const slotId of selectedSlotIds) {
       const slot = form.slots.find((s) => s.id === slotId);
       const taken = slotCounts[slotId] ?? 0;
@@ -376,13 +372,13 @@ export function SignUpView({
                       <div>
                         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                           <label className="block text-sm font-bold text-slate-900">
-                            1. Choose Volunteer Shift(s) / Option(s){' '}
-                            <span className="text-rose-600">*</span>
+                            1. Volunteer Shift(s) / Option(s){' '}
+                            <span className="text-xs font-medium text-slate-500">(Optional)</span>
                           </label>
                           <span className="text-xs font-medium text-slate-500">
                             {selectedSlotIds.length > 0
                               ? `${selectedSlotIds.length} selected · click again to uncheck`
-                              : 'Check one or more options'}
+                              : 'Check to volunteer, or leave blank to just RSVP'}
                           </span>
                         </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -652,9 +648,13 @@ export function SignUpView({
                             <span className="font-bold text-slate-800">
                               {sub.respondentName}
                             </span>
-                            {slot && (
+                            {slot ? (
                               <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
                                 {slot.title?.trim() || slot.label}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-[#EFEAE0] px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                                RSVP Only
                               </span>
                             )}
                           </div>

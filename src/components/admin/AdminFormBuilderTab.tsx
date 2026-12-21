@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  Filter,
   Plus,
   RefreshCw,
   Sparkles,
@@ -92,6 +93,7 @@ export function AdminFormBuilderTab({
   const [fields, setFields] = useState<FormField[]>([]);
   const [showPreview, setShowPreview] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [submissionSlotFilter, setSubmissionSlotFilter] = useState<string>('all');
 
   // Sync editor state when switching events
   useEffect(() => {
@@ -126,12 +128,31 @@ export function AdminFormBuilderTab({
       ]);
     }
     setSavedBanner(null);
+    setSubmissionSlotFilter('all');
   }, [selectedEventId, existingForm?.id]);
 
   const eventSubmissions = useMemo(() => {
     if (!existingForm) return [];
     return submissions.filter((s) => s.formId === existingForm.id);
   }, [submissions, existingForm]);
+
+  const validSlotIds = useMemo(
+    () => new Set((existingForm?.slots ?? []).map((s) => s.id)),
+    [existingForm]
+  );
+
+  const rsvpOnlyCount = useMemo(
+    () => eventSubmissions.filter((s) => !s.slotId || !validSlotIds.has(s.slotId)).length,
+    [eventSubmissions, validSlotIds]
+  );
+
+  const filteredSubmissions = useMemo(() => {
+    if (submissionSlotFilter === 'all') return eventSubmissions;
+    if (submissionSlotFilter === '__none__') {
+      return eventSubmissions.filter((s) => !s.slotId || !validSlotIds.has(s.slotId));
+    }
+    return eventSubmissions.filter((s) => s.slotId === submissionSlotFilter);
+  }, [eventSubmissions, submissionSlotFilter, validSlotIds]);
 
   const applyVolunteerTemplate = () => {
     if (!selectedEvent) return;
@@ -345,9 +366,9 @@ export function AdminFormBuilderTab({
       'Selected Slot',
       ...existingForm.fields.map((f) => f.label),
     ];
-    const rows = eventSubmissions.map((sub) => {
+    const rows = filteredSubmissions.map((sub) => {
       const slot = existingForm.slots.find((s) => s.id === sub.slotId);
-      const slotLabel = slot ? slot.title?.trim() || slot.label : '';
+      const slotLabel = slot ? slot.title?.trim() || slot.label : 'RSVP Only';
       return [
         new Date(sub.submittedAt).toLocaleString(),
         sub.respondentName,
@@ -360,8 +381,20 @@ export function AdminFormBuilderTab({
         }),
       ];
     });
+    const filterSuffix =
+      submissionSlotFilter === 'all'
+        ? ''
+        : submissionSlotFilter === '__none__'
+        ? '-rsvp-only'
+        : `-${(
+            existingForm.slots.find((s) => s.id === submissionSlotFilter)?.title ||
+            existingForm.slots.find((s) => s.id === submissionSlotFilter)?.label ||
+            'slot'
+          )
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')}`;
     downloadCSV(
-      `${selectedEvent.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-signups.csv`,
+      `${selectedEvent.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${filterSuffix}-signups.csv`,
       headers,
       rows
     );
@@ -899,10 +932,11 @@ export function AdminFormBuilderTab({
               <Users className="h-5 w-5 text-brand-700" />
               <div>
                 <h3 className="font-display text-lg font-bold text-slate-900">
-                  Submitted Sign-Ups ({eventSubmissions.length})
+                  Submitted Sign-Ups ({filteredSubmissions.length}
+                  {submissionSlotFilter !== 'all' ? ` of ${eventSubmissions.length}` : ''})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Admin view with contact emails and custom question answers.
+                  Admin view with contact emails, shift filter, and custom question answers.
                 </p>
               </div>
             </div>
@@ -916,7 +950,7 @@ export function AdminFormBuilderTab({
                 <RefreshCw className="h-3.5 w-3.5" />
                 Refresh
               </button>
-              {eventSubmissions.length > 0 && (
+              {filteredSubmissions.length > 0 && (
                 <button
                   type="button"
                   onClick={handleExportSubmissions}
@@ -929,9 +963,62 @@ export function AdminFormBuilderTab({
             </div>
           </div>
 
-          {eventSubmissions.length === 0 ? (
+          {/* Slot / RSVP Filter Bar */}
+          {existingForm.slots.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-[#EFEAE0] bg-white px-6 py-3">
+              <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <Filter className="h-3 w-3" />
+                Filter:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSubmissionSlotFilter('all')}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  submissionSlotFilter === 'all'
+                    ? 'bg-brand-700 text-white'
+                    : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
+                }`}
+              >
+                All ({eventSubmissions.length})
+              </button>
+              {existingForm.slots.map((slot) => {
+                const count = eventSubmissions.filter((s) => s.slotId === slot.id).length;
+                const active = submissionSlotFilter === slot.id;
+                const displayName = slot.title?.trim() || slot.label;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    onClick={() => setSubmissionSlotFilter(slot.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      active
+                        ? 'bg-brand-700 text-white'
+                        : 'bg-brand-50 text-brand-800 hover:bg-brand-100'
+                    }`}
+                  >
+                    {displayName} ({count})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSubmissionSlotFilter('__none__')}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  submissionSlotFilter === '__none__'
+                    ? 'bg-brand-700 text-white'
+                    : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
+                }`}
+              >
+                RSVP Only / No Shift ({rsvpOnlyCount})
+              </button>
+            </div>
+          )}
+
+          {filteredSubmissions.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
-              No submissions received for this form yet.
+              {eventSubmissions.length === 0
+                ? 'No submissions received for this form yet.'
+                : 'No sign-ups match this filter.'}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -949,7 +1036,7 @@ export function AdminFormBuilderTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EFEAE0]">
-                  {eventSubmissions.map((sub) => {
+                  {filteredSubmissions.map((sub) => {
                     const slot = existingForm.slots.find((s) => s.id === sub.slotId);
                     return (
                       <tr key={sub.id} className="hover:bg-[#FCFBF8]">
@@ -959,9 +1046,15 @@ export function AdminFormBuilderTab({
                         </td>
                         {existingForm.slots.length > 0 && (
                           <td className="px-5 py-3">
-                            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800">
-                              {slot ? slot.title?.trim() || slot.label : '—'}
-                            </span>
+                            {slot ? (
+                              <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800">
+                                {slot.title?.trim() || slot.label}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-[#EFEAE0] px-2.5 py-0.5 font-semibold text-slate-600">
+                                RSVP Only
+                              </span>
+                            )}
                           </td>
                         )}
                         {existingForm.fields.map((f) => {

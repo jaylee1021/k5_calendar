@@ -152,10 +152,7 @@ app.post('/api/submissions', async (c) => {
     return c.json({ error: 'This sign-up form is currently closed.' }, 400);
   }
 
-  if (form.slots.length > 0) {
-    if (!body.slotId) {
-      return c.json({ error: 'Please choose a volunteer slot or RSVP option.' }, 400);
-    }
+  if (body.slotId) {
     const slot = form.slots.find((s) => s.id === body.slotId);
     if (!slot) {
       return c.json({ error: 'Selected slot does not exist.' }, 400);
