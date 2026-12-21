@@ -244,7 +244,7 @@ export function SignUpView({
               className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
             >
               <Plus className="h-3.5 w-3.5" />
-              New Form
+              New Sign-up Form
             </button>
           )}
         </div>
