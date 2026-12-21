@@ -22,12 +22,14 @@ interface AdminPortalProps {
   initialTab?: AdminTab;
   initialFormEventId?: string | null;
   onTabChange?: (tab: AdminTab, formEventId?: string | null) => void;
+  onOpenLiveSignUp?: (eventId: string) => void;
 }
 
 export function AdminPortal({
   initialTab = 'events',
   initialFormEventId = null,
   onTabChange,
+  onOpenLiveSignUp,
 }: AdminPortalProps) {
   const {
     events,
@@ -269,7 +271,10 @@ export function AdminPortal({
         <AdminEventsTab onOpenFormBuilderForEvent={handleOpenFormBuilderForEvent} />
       )}
       {activeTab === 'forms' && (
-        <AdminFormBuilderTab preselectedEventId={formTargetEventId} />
+        <AdminFormBuilderTab
+          preselectedEventId={formTargetEventId}
+          onOpenLiveSignUp={onOpenLiveSignUp}
+        />
       )}
       {activeTab === 'finance' && <AdminFinanceTab />}
     </div>

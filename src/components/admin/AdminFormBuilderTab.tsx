@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
+  ExternalLink,
   Eye,
   Plus,
   RefreshCw,
@@ -18,6 +19,7 @@ import { downloadCSV, formatEventDateRange, generateId } from '../../utils/forma
 
 interface AdminFormBuilderTabProps {
   preselectedEventId?: string | null;
+  onOpenLiveSignUp?: (eventId: string) => void;
 }
 
 const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
@@ -30,7 +32,10 @@ const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
   { value: 'textarea', label: 'Long Notes / Paragraph' },
 ];
 
-export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabProps) {
+export function AdminFormBuilderTab({
+  preselectedEventId,
+  onOpenLiveSignUp,
+}: AdminFormBuilderTabProps) {
   const {
     events,
     signUpForms,
@@ -384,6 +389,16 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
             <Eye className="h-3.5 w-3.5" />
             {showPreview ? 'Hide Preview' : 'Live Preview'}
           </button>
+          {existingForm && onOpenLiveSignUp && (
+            <button
+              type="button"
+              onClick={() => onOpenLiveSignUp(existingForm.eventId)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              View Live Form
+            </button>
+          )}
         </div>
       </div>
 

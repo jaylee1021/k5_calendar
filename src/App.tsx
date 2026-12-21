@@ -142,6 +142,7 @@ function PTAAppShell() {
           <SignUpView
             initialEventId={route.signUpEventId}
             onGoToAdminFormBuilder={() => handleGoToAdmin('forms')}
+            onEditFormInAdmin={(eventId) => handleGoToAdmin('forms', eventId)}
           />
         )}
 
@@ -154,6 +155,7 @@ function PTAAppShell() {
             initialTab={route.adminTab}
             initialFormEventId={route.adminFormEventId}
             onTabChange={(tab, eventId) => handleGoToAdmin(tab, eventId ?? null)}
+            onOpenLiveSignUp={handleOpenSignUpForEvent}
           />
         )}
       </main>

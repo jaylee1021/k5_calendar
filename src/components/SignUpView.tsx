@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Edit3,
   Lock,
   MapPin,
   Plus,
@@ -21,11 +22,13 @@ import {
 interface SignUpViewProps {
   initialEventId?: string | null;
   onGoToAdminFormBuilder: () => void;
+  onEditFormInAdmin: (eventId: string) => void;
 }
 
 export function SignUpView({
   initialEventId,
   onGoToAdminFormBuilder,
+  onEditFormInAdmin,
 }: SignUpViewProps) {
   const {
     events,
@@ -315,11 +318,23 @@ export function SignUpView({
                     <span className="text-xs font-bold uppercase tracking-wider text-brand-700">
                       {activeItem.event.title}
                     </span>
-                    {activeItem.form.deadline && (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                        Sign up by {formatDateLong(activeItem.form.deadline)}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeItem.form.deadline && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                          Sign up by {formatDateLong(activeItem.form.deadline)}
+                        </span>
+                      )}
+                      {isAdminAuthenticated && (
+                        <button
+                          type="button"
+                          onClick={() => onEditFormInAdmin(activeItem.event.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-3 py-1 text-xs font-bold text-brand-800 shadow-2xs transition hover:bg-brand-50"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Edit Form
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <h2 className="mt-1 font-display text-2xl font-bold text-slate-900">
                     {activeItem.form.title}
