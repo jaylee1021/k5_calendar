@@ -168,7 +168,7 @@ export function downloadICS(event: PTAEvent): void {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//TCPC K5 PTA Hub//EN',
+    'PRODID:-//TCPC K5//EN',
     'BEGIN:VEVENT',
     `UID:${event.id}@tcpck5pta.org`,
     dtStartLine,

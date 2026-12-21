@@ -88,7 +88,7 @@ export function AdminPortal({
           <div className="border-b border-brand-800 bg-brand-900 px-6 py-6 text-white">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white p-1 shadow-xs">
-                <img src="/logo.png" alt="TCPC K5 PTA logo" className="h-full w-full object-contain" />
+                <img src="/logo.png" alt="TCPC K5 logo" className="h-full w-full object-contain" />
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold-400/20 text-gold-300">
                 <Lock className="h-5 w-5" />
@@ -98,7 +98,7 @@ export function AdminPortal({
               PTA Board Admin Sign-In
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Enter your TCPC K5 PTA admin passcode to manage calendar events, build sign-up forms, view volunteer contact rosters, and update finances.
+              Enter your TCPC K5 admin passcode to manage calendar events, build sign-up forms, view volunteer contact rosters, and update finances.
             </p>
           </div>
 

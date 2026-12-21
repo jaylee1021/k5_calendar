@@ -41,13 +41,13 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-xs ring-1 ring-[#E7E2D8]">
             <img
               src="/logo.png"
-              alt="TCPC K5 PTA logo"
+              alt="TCPC K5 logo"
               className="h-full w-full object-contain"
             />
           </div>
           <div>
             <div className="font-display text-lg font-bold leading-tight text-brand-900">
-              TCPC K5 PTA
+              TCPC K5
             </div>
             <div className="text-xs font-medium text-slate-500">
               Family Hub · {currentSchoolYear.label}

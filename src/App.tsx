@@ -185,11 +185,11 @@ function PTAAppShell() {
           <div className="flex items-center gap-2">
             <img
               src="/logo.png"
-              alt="TCPC K5 PTA logo"
+              alt="TCPC K5 logo"
               className="h-6 w-6 rounded-md bg-white object-contain p-0.5 ring-1 ring-[#E7E2D8]"
             />
             <div>
-              <strong className="text-slate-700">TCPC K5 PTA</strong> ·{' '}
+              <strong className="text-slate-700">TCPC K5</strong> ·{' '}
               {backendMode === 'api'
                 ? 'Synced live with Cloudflare D1.'
                 : 'Running in local browser storage mode.'}
