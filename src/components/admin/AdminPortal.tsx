@@ -5,11 +5,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardList,
-  Cloud,
   DollarSign,
   Eye,
   EyeOff,
-  HardDrive,
   KeyRound,
   Lock,
   LogOut,
@@ -305,17 +303,6 @@ export function AdminPortal({
                   ? `${currentAdminUser.displayName} · ${ADMIN_ROLE_LABELS[currentAdminUser.role]}`
                   : 'PTA Board Admin Workspace'}
               </span>
-              {backendMode === 'api' ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-                  <Cloud className="h-3 w-3" />
-                  Cloudflare D1 Connected
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
-                  <HardDrive className="h-3 w-3" />
-                  Local Browser Storage
-                </span>
-              )}
             </div>
             <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
               Admin Portal

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PTAProvider, usePTA } from './context/PTAContext';
+import { PTAProvider } from './context/PTAContext';
 import { Navbar } from './components/Navbar';
 import { CalendarView } from './components/CalendarView';
 import { SignUpView } from './components/SignUpView';
@@ -95,7 +95,6 @@ function buildUrlFromRoute(route: RouteState): string {
 }
 
 function PTAAppShell() {
-  const { backendMode } = usePTA();
   const [route, setRoute] = useState<RouteState>(() => parseRouteFromLocation());
 
   useEffect(() => {
@@ -206,10 +205,7 @@ function PTAAppShell() {
               className="h-6 w-6 rounded-md bg-white object-contain p-0.5 ring-1 ring-[#E7E2D8]"
             />
             <div>
-              <strong className="text-slate-700">TCPC K5</strong> ·{' '}
-              {backendMode === 'api'
-                ? 'Synced live with Cloudflare D1.'
-                : 'Running in local browser storage mode.'}
+              <strong className="text-slate-700">TCPC K5</strong> · Kindergarten – 5th Grade
             </div>
           </div>
           <div className="flex items-center gap-4">
