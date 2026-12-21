@@ -94,6 +94,44 @@ export function AdminFormBuilderTab({
   const [showPreview, setShowPreview] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [submissionSlotFilter, setSubmissionSlotFilter] = useState<string>('all');
+  const [highlightedSlotId, setHighlightedSlotId] = useState<string | null>(null);
+  const [highlightedFieldId, setHighlightedFieldId] = useState<string | null>(null);
+  const pendingFocusSlotIdRef = useRef<string | null>(null);
+  const pendingFocusFieldIdRef = useRef<string | null>(null);
+  const slotCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const fieldCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    const id = pendingFocusSlotIdRef.current;
+    if (!id) return;
+    const el = slotCardRefs.current[id];
+    if (!el) return;
+    pendingFocusSlotIdRef.current = null;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const firstInput = el.querySelector<HTMLInputElement>('input[type="text"]');
+    firstInput?.focus({ preventScroll: true });
+    setHighlightedSlotId(id);
+    const timer = setTimeout(() => {
+      setHighlightedSlotId((curr) => (curr === id ? null : curr));
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [slots]);
+
+  useEffect(() => {
+    const id = pendingFocusFieldIdRef.current;
+    if (!id) return;
+    const el = fieldCardRefs.current[id];
+    if (!el) return;
+    pendingFocusFieldIdRef.current = null;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const firstInput = el.querySelector<HTMLInputElement>('input[type="text"]');
+    firstInput?.focus({ preventScroll: true });
+    setHighlightedFieldId(id);
+    const timer = setTimeout(() => {
+      setHighlightedFieldId((curr) => (curr === id ? null : curr));
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [fields]);
 
   // Sync editor state when switching events
   useEffect(() => {
@@ -242,9 +280,11 @@ export function AdminFormBuilderTab({
 
   // Slot operations
   const addSlot = () => {
+    const newId = generateId('slot');
+    pendingFocusSlotIdRef.current = newId;
     setSlots((prev) => [
       ...prev,
-      { id: generateId('slot'), title: '', label: '', timeRange: '', capacity: undefined },
+      { id: newId, title: '', label: '', timeRange: '', capacity: undefined },
     ]);
   };
 
@@ -258,10 +298,12 @@ export function AdminFormBuilderTab({
 
   // Field operations
   const addField = () => {
+    const newId = generateId('fld');
+    pendingFocusFieldIdRef.current = newId;
     setFields((prev) => [
       ...prev,
       {
-        id: generateId('fld'),
+        id: newId,
         label: '',
         type: 'text',
         required: false,
@@ -582,7 +624,14 @@ export function AdminFormBuilderTab({
                   return (
                     <div
                       key={slot.id}
-                      className="space-y-2.5 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4"
+                      ref={(node) => {
+                        slotCardRefs.current[slot.id] = node;
+                      }}
+                      className={`space-y-2.5 rounded-xl border p-4 transition-all ${
+                        highlightedSlotId === slot.id
+                          ? 'border-gold-400 bg-amber-50/40 ring-2 ring-gold-400/60'
+                          : 'border-[#EFEAE0] bg-[#FCFBF8]'
+                      }`}
                     >
                       <div className="flex items-start gap-2">
                         <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-12">
@@ -666,6 +715,14 @@ export function AdminFormBuilderTab({
                     </div>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={addSlot}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand-300 bg-[#FAF8F4] px-3 py-2 text-xs font-bold text-brand-700 transition hover:bg-brand-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Another Slot
+                </button>
               </div>
             )}
           </div>
@@ -695,7 +752,14 @@ export function AdminFormBuilderTab({
               {fields.map((field, idx) => (
                 <div
                   key={field.id}
-                  className="space-y-2.5 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3.5"
+                  ref={(node) => {
+                    fieldCardRefs.current[field.id] = node;
+                  }}
+                  className={`space-y-2.5 rounded-xl border p-3.5 transition-all ${
+                    highlightedFieldId === field.id
+                      ? 'border-gold-400 bg-amber-50/40 ring-2 ring-gold-400/60'
+                      : 'border-[#EFEAE0] bg-[#FCFBF8]'
+                  }`}
                 >
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
                     <input
@@ -793,7 +857,16 @@ export function AdminFormBuilderTab({
                   ) : null}
                 </div>
               ))}
-              {fields.length === 0 && (
+              {fields.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={addField}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand-300 bg-[#FAF8F4] px-3 py-2 text-xs font-bold text-brand-700 transition hover:bg-brand-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Another Question
+                </button>
+              ) : (
                 <p className="text-center text-xs text-slate-400">
                   No extra questions yet. Click "Add Question" above if needed.
                 </p>
