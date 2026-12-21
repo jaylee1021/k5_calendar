@@ -20,6 +20,7 @@ import { downloadCSV, formatEventDateRange, generateId } from '../../utils/forma
 
 interface AdminFormBuilderTabProps {
   preselectedEventId?: string | null;
+  initialMode?: 'edit' | 'create';
   scrollToSubmissions?: boolean;
   onOpenLiveSignUp?: (eventId: string) => void;
 }
@@ -36,6 +37,7 @@ const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
 
 export function AdminFormBuilderTab({
   preselectedEventId,
+  initialMode,
   scrollToSubmissions = false,
   onOpenLiveSignUp,
 }: AdminFormBuilderTabProps) {
@@ -56,18 +58,75 @@ export function AdminFormBuilderTab({
     }
   }, [isAdminAuthenticated, refreshAdminSubmissions]);
 
+  const formEventIdSet = useMemo(
+    () => new Set(signUpForms.map((f) => f.eventId)),
+    [signUpForms]
+  );
+
+  const eventsWithForm = useMemo(
+    () => events.filter((e) => formEventIdSet.has(e.id)),
+    [events, formEventIdSet]
+  );
+
+  const eventsWithoutForm = useMemo(
+    () => events.filter((e) => !formEventIdSet.has(e.id)),
+    [events, formEventIdSet]
+  );
+
+  const [builderMode, setBuilderMode] = useState<'edit' | 'create'>(() => {
+    if (preselectedEventId && events.some((e) => e.id === preselectedEventId)) {
+      return signUpForms.some((f) => f.eventId === preselectedEventId) ? 'edit' : 'create';
+    }
+    if (initialMode === 'create') return 'create';
+    return signUpForms.length > 0 ? 'edit' : 'create';
+  });
+
   const [selectedEventId, setSelectedEventId] = useState<string>(() => {
     if (preselectedEventId && events.some((e) => e.id === preselectedEventId)) {
       return preselectedEventId;
     }
+    if (initialMode === 'create') {
+      const firstWithout = events.find((e) => !signUpForms.some((f) => f.eventId === e.id));
+      return firstWithout?.id ?? '';
+    }
+    const firstWith = events.find((e) => signUpForms.some((f) => f.eventId === e.id));
+    if (firstWith) return firstWith.id;
     return events[0]?.id ?? '';
   });
 
   useEffect(() => {
     if (preselectedEventId && events.some((e) => e.id === preselectedEventId)) {
+      setBuilderMode(formEventIdSet.has(preselectedEventId) ? 'edit' : 'create');
       setSelectedEventId(preselectedEventId);
     }
-  }, [preselectedEventId, events]);
+  }, [preselectedEventId, events, formEventIdSet]);
+
+  useEffect(() => {
+    if (!preselectedEventId && initialMode === 'create') {
+      setBuilderMode('create');
+      setSelectedEventId(eventsWithoutForm[0]?.id ?? '');
+    }
+  }, [initialMode, preselectedEventId, eventsWithoutForm]);
+
+  const displayedEvents = builderMode === 'edit' ? eventsWithForm : eventsWithoutForm;
+
+  // Keep selectedEventId in sync with the active mode's event list
+  useEffect(() => {
+    if (displayedEvents.length === 0) {
+      if (selectedEventId !== '') setSelectedEventId('');
+      return;
+    }
+    if (!displayedEvents.some((e) => e.id === selectedEventId)) {
+      setSelectedEventId(displayedEvents[0].id);
+    }
+  }, [builderMode, displayedEvents, selectedEventId]);
+
+  const handleSwitchMode = (nextMode: 'edit' | 'create') => {
+    setBuilderMode(nextMode);
+    const list = nextMode === 'edit' ? eventsWithForm : eventsWithoutForm;
+    setSelectedEventId(list[0]?.id ?? '');
+    setSavedBanner(null);
+  };
 
   const selectedEvent = events.find((e) => e.id === selectedEventId) ?? null;
   const existingForm = signUpForms.find((f) => f.eventId === selectedEventId) ?? null;
@@ -365,6 +424,7 @@ export function AdminFormBuilderTab({
       }));
 
     try {
+      const wasExisting = Boolean(existingForm);
       await saveSignUpForm({
         id: existingForm?.id,
         eventId: selectedEventId,
@@ -376,8 +436,12 @@ export function AdminFormBuilderTab({
         fields: cleanFields,
       });
 
+      if (!wasExisting) {
+        setBuilderMode('edit');
+      }
+
       setSavedBanner(
-        existingForm
+        wasExisting
           ? `Saved changes to "${title.trim()}". Parents can view it immediately on the Event Sign-Up page.`
           : `Published "${title.trim()}"! It is now live on the Event Calendar and Event Sign-Up page.`
       );
@@ -457,66 +521,147 @@ export function AdminFormBuilderTab({
 
   return (
     <div className="space-y-6">
-      {/* Event Selector Bar */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs lg:flex-row lg:items-center">
-        <div className="flex-1">
-          <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-            Select Any Calendar Event to Configure Sign-Up Form
-          </label>
-          <select
-            value={selectedEventId}
-            onChange={(e) => setSelectedEventId(e.target.value)}
-            className="w-full max-w-xl rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-brand-600"
-          >
-            {events.map((evt) => {
-              const hasForm = signUpForms.some((f) => f.eventId === evt.id);
-              return (
-                <option key={evt.id} value={evt.id}>
-                  {formatEventDateRange(evt)} — {evt.title} {hasForm ? '(Form Active ✓)' : '(No Form Yet)'}
-                </option>
-              );
-            })}
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={applyVolunteerTemplate}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-            Volunteer Preset
-          </button>
-          <button
-            type="button"
-            onClick={applyRsvpTemplate}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-brand-600" />
-            Family RSVP Preset
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPreview((p) => !p)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-              showPreview
-                ? 'bg-slate-900 text-white'
-                : 'border border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#FAF8F4]'
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            {showPreview ? 'Hide Preview' : 'Live Preview'}
-          </button>
-          {existingForm && onOpenLiveSignUp && (
+      {/* Mode Switcher + Event Selector Bar */}
+      <div className="space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEAE0] pb-4">
+          <div className="inline-flex rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] p-1">
             <button
               type="button"
-              onClick={() => onOpenLiveSignUp(existingForm.eventId)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+              onClick={() => handleSwitchMode('edit')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                builderMode === 'edit'
+                  ? 'bg-brand-800 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <ExternalLink className="h-3.5 w-3.5" />
-              View Live Form
+              Edit Existing Form
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                  builderMode === 'edit'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#E7E2D8] text-slate-700'
+                }`}
+              >
+                {eventsWithForm.length}
+              </span>
             </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('create')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                builderMode === 'create'
+                  ? 'bg-brand-800 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Create New Form
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                  builderMode === 'create'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#E7E2D8] text-slate-700'
+                }`}
+              >
+                {eventsWithoutForm.length}
+              </span>
+            </button>
+          </div>
+
+          {selectedEvent && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={applyVolunteerTemplate}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                Volunteer Preset
+              </button>
+              <button
+                type="button"
+                onClick={applyRsvpTemplate}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+                Family RSVP Preset
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPreview((p) => !p)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                  showPreview
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#FAF8F4]'
+                }`}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                {showPreview ? 'Hide Preview' : 'Live Preview'}
+              </button>
+              {existingForm && onOpenLiveSignUp && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLiveSignUp(existingForm.eventId)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  View Live Form
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+            {builderMode === 'edit'
+              ? 'Select an Event With an Existing Sign-Up Form'
+              : 'Select an Event to Create a New Sign-Up Form'}
+          </label>
+          {displayedEvents.length > 0 ? (
+            <select
+              value={selectedEventId}
+              onChange={(e) => setSelectedEventId(e.target.value)}
+              className="w-full max-w-xl rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-brand-600"
+            >
+              {displayedEvents.map((evt) => {
+                const form = signUpForms.find((f) => f.eventId === evt.id);
+                return (
+                  <option key={evt.id} value={evt.id}>
+                    {formatEventDateRange(evt)} — {evt.title}
+                    {form && !form.isOpen ? ' (Closed)' : ''}
+                  </option>
+                );
+              })}
+            </select>
+          ) : (
+            <div className="rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] px-4 py-3 text-xs text-slate-600">
+              {builderMode === 'edit' ? (
+                <>
+                  No sign-up forms have been created yet.{' '}
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('create')}
+                    className="font-bold text-brand-700 hover:underline"
+                  >
+                    Create your first sign-up form →
+                  </button>
+                </>
+              ) : (
+                <>
+                  Every scheduled calendar event already has a sign-up form. Add a new event under{' '}
+                  <strong>Manage Calendar Events</strong> first, or switch to{' '}
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('edit')}
+                    className="font-bold text-brand-700 hover:underline"
+                  >
+                    Edit Existing Form
+                  </button>
+                  .
+                </>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -528,6 +673,7 @@ export function AdminFormBuilderTab({
         </div>
       )}
 
+      {selectedEvent && (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Form Builder Editor */}
         <form
@@ -992,6 +1138,7 @@ export function AdminFormBuilderTab({
           </div>
         )}
       </div>
+      )}
 
       {/* Submissions Roster for Selected Event */}
       {existingForm && (
