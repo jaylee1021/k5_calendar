@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CalendarPlus,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Cloud,
   DollarSign,
@@ -46,7 +48,6 @@ export function AdminPortal({
   const {
     events,
     signUpForms,
-    submissions,
     transactions,
     backendMode,
     isAdminAuthenticated,
@@ -62,6 +63,8 @@ export function AdminPortal({
   const [formTargetEventId, setFormTargetEventId] = useState<string | null>(
     initialFormEventId
   );
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Login state
   const [username, setUsername] = useState('');
@@ -88,6 +91,17 @@ export function AdminPortal({
       setFormTargetEventId(initialFormEventId);
     }
   }, [initialFormEventId]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [mobileMenuOpen]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -255,6 +269,15 @@ export function AdminPortal({
     }
   };
 
+  const openChangePasswordModal = () => {
+    setPwdError(null);
+    setPwdSuccess(false);
+    setCurrentPwd('');
+    setNewPwd('');
+    setConfirmPwd('');
+    setShowChangePasswordModal(true);
+  };
+
   const tabs: { id: AdminTab; label: string; icon: typeof CalendarPlus; count?: number }[] = [
     { id: 'events', label: 'Manage Calendar Events', icon: CalendarPlus, count: events.length },
     { id: 'forms', label: 'Sign-Up Form Builder', icon: ClipboardList, count: signUpForms.length },
@@ -266,10 +289,13 @@ export function AdminPortal({
     },
   ];
 
+  const activeTabMeta = tabs.find((t) => t.id === activeTab) ?? tabs[0];
+  const ActiveTabIcon = activeTabMeta.icon;
+
   return (
     <div className="space-y-6">
       {/* Admin Header */}
-      <div className="rounded-2xl border border-brand-800 bg-brand-900 p-6 text-white shadow-sm">
+      <div className="rounded-2xl border border-brand-800 bg-brand-900 p-4 text-white shadow-sm sm:p-6">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -291,18 +317,16 @@ export function AdminPortal({
                 </span>
               )}
             </div>
-            <h1 className="mt-2 font-display text-3xl font-bold text-white">
+            <h1 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
               Admin Portal
             </h1>
-            <p className="mt-1 text-sm text-slate-300">
+            <p className="mt-1 text-xs text-slate-300 sm:text-sm">
               Add events to the K5 calendar, build custom sign-up forms for any event, and manage PTA finances.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="rounded-xl bg-white/10 px-4 py-2 text-center">
-              <div className="text-lg font-bold text-white">{submissions.length}</div>
-              <div className="text-[11px] text-slate-300">Total Sign-Ups</div>
-            </div>
+
+          {/* Desktop Account Actions */}
+          <div className="hidden flex-wrap items-center gap-2.5 md:flex">
             {backendMode === 'local' && (
               <button
                 type="button"
@@ -315,14 +339,7 @@ export function AdminPortal({
             )}
             <button
               type="button"
-              onClick={() => {
-                setPwdError(null);
-                setPwdSuccess(false);
-                setCurrentPwd('');
-                setNewPwd('');
-                setConfirmPwd('');
-                setShowChangePasswordModal(true);
-              }}
+              onClick={openChangePasswordModal}
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/15"
             >
               <KeyRound className="h-3.5 w-3.5" />
@@ -339,8 +356,118 @@ export function AdminPortal({
           </div>
         </div>
 
-        {/* Admin Sub-Navigation */}
-        <div className="mt-6 flex flex-wrap gap-2">
+        {/* Mobile Combined Dropdown Menu (Tabs + Change Password + Sign Out) */}
+        <div ref={mobileMenuRef} className="relative mt-4 md:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-expanded={mobileMenuOpen}
+            className="flex w-full items-center justify-between gap-2 rounded-xl bg-gold-400 px-3.5 py-2.5 text-sm font-bold text-brand-900 shadow-xs transition hover:bg-gold-300"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <ActiveTabIcon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{activeTabMeta.label}</span>
+              {typeof activeTabMeta.count === 'number' && (
+                <span className="rounded-full bg-brand-900/15 px-2 py-0.5 text-[11px] font-bold text-brand-900">
+                  {activeTabMeta.count}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 transition-transform ${
+                mobileMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {mobileMenuOpen && (
+            <div className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-xl border border-[#E7E2D8] bg-white text-slate-800 shadow-xl">
+              <div className="border-b border-[#EFEAE0] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Admin Sections
+              </div>
+              <div className="p-1.5">
+                {tabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        handleSelectTab(tab.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${
+                        isActive
+                          ? 'bg-brand-50 text-brand-900'
+                          : 'text-slate-700 hover:bg-[#FAF8F4]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon
+                          className={`h-4 w-4 ${isActive ? 'text-brand-700' : 'text-slate-400'}`}
+                        />
+                        <span>{tab.label}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        {typeof tab.count === 'number' && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                            {tab.count}
+                          </span>
+                        )}
+                        {isActive && <Check className="h-4 w-4 text-brand-700" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-[#EFEAE0] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Account
+              </div>
+              <div className="p-1.5">
+                {backendMode === 'local' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleReset();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-[#FAF8F4]"
+                  >
+                    <RotateCcw className="h-4 w-4 text-slate-400" />
+                    Reset Demo Data
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openChangePasswordModal();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-[#FAF8F4]"
+                >
+                  <KeyRound className="h-4 w-4 text-slate-400" />
+                  Change Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    logoutAdmin();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                >
+                  <LogOut className="h-4 w-4 text-rose-600" />
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Admin Sub-Navigation */}
+        <div className="mt-6 hidden flex-wrap gap-2 md:flex">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
