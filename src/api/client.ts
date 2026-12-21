@@ -1,4 +1,7 @@
 import type {
+  AdminRole,
+  AdminUser,
+  AuditLogEntry,
   EventCategoryItem,
   FinanceCategory,
   FinanceSettings,
@@ -80,7 +83,22 @@ export interface BootstrapResponse {
   schoolYears: SchoolYear[];
   financeSettings: FinanceSettings;
   isAdmin: boolean;
+  currentAdminUser: AdminUser | null;
   isDevEnvironment: boolean;
+}
+
+export interface CreateAdminUserInput {
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  password: string;
+}
+
+export interface UpdateAdminUserInput {
+  displayName?: string;
+  role?: AdminRole;
+  isActive?: boolean;
+  password?: string;
 }
 
 export interface RolloverSchoolYearInput {
@@ -100,11 +118,48 @@ export interface RolloverSchoolYearInput {
 export const ptaApi = {
   bootstrap: () => request<BootstrapResponse>('/api/bootstrap', { method: 'GET' }, true),
 
-  login: (passcode: string) =>
-    request<{ token: string }>('/api/auth/login', {
+  login: (username: string, password: string) =>
+    request<{ token: string; user: AdminUser }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ passcode }),
+      body: JSON.stringify({ username, password }),
     }),
+
+  changeOwnPassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>(
+      '/api/admin/me/password',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      },
+      true
+    ),
+
+  getAuditLogs: () =>
+    request<AuditLogEntry[]>('/api/admin/audit-logs', { method: 'GET' }, true),
+
+  getAdminUsers: () =>
+    request<AdminUser[]>('/api/admin/users', { method: 'GET' }, true),
+
+  createAdminUser: (input: CreateAdminUserInput) =>
+    request<AdminUser>(
+      '/api/admin/users',
+      { method: 'POST', body: JSON.stringify(input) },
+      true
+    ),
+
+  updateAdminUser: (id: string, updates: UpdateAdminUserInput) =>
+    request<AdminUser>(
+      `/api/admin/users/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(updates) },
+      true
+    ),
+
+  deleteAdminUser: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/users/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
 
   submitSignUp: (submission: Omit<SignUpSubmission, 'id' | 'submittedAt'>) =>
     request<SignUpSubmission>(

@@ -1,22 +1,30 @@
 import { useEffect, useState } from 'react';
 import {
   CalendarPlus,
+  CheckCircle2,
   ClipboardList,
   Cloud,
   DollarSign,
+  Eye,
+  EyeOff,
   HardDrive,
   KeyRound,
   Lock,
   LogOut,
   RotateCcw,
   ShieldCheck,
+  User,
+  Users,
+  X,
 } from 'lucide-react';
 import { usePTA } from '../../context/PTAContext';
+import { ADMIN_ROLE_LABELS } from '../../types';
 import { AdminEventsTab } from './AdminEventsTab';
 import { AdminFinanceTab } from './AdminFinanceTab';
 import { AdminFormBuilderTab } from './AdminFormBuilderTab';
+import { AdminTeamTab } from './AdminTeamTab';
 
-export type AdminTab = 'events' | 'forms' | 'finance';
+export type AdminTab = 'events' | 'forms' | 'finance' | 'team';
 
 interface AdminPortalProps {
   initialTab?: AdminTab;
@@ -42,9 +50,11 @@ export function AdminPortal({
     transactions,
     backendMode,
     isAdminAuthenticated,
+    currentAdminUser,
     isDevEnvironment,
     loginAdmin,
     logoutAdmin,
+    changeOwnPassword,
     resetDemoData,
   } = usePTA();
 
@@ -54,9 +64,20 @@ export function AdminPortal({
   );
 
   // Login state
-  const [passcode, setPasscode] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+
+  // Change own password modal state
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdSuccess, setPwdSuccess] = useState(false);
+  const [isChangingPwd, setIsChangingPwd] = useState(false);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -70,16 +91,42 @@ export function AdminPortal({
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!passcode.trim() || isLoggingIn) return;
+    if (!username.trim() || !password || isLoggingIn) return;
     setIsLoggingIn(true);
     setLoginError(null);
     try {
-      await loginAdmin(passcode.trim());
-      setPasscode('');
+      await loginAdmin(username.trim(), password);
+      setUsername('');
+      setPassword('');
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'Invalid admin passcode.');
+      setLoginError(err instanceof Error ? err.message : 'Invalid username or password.');
     } finally {
       setIsLoggingIn(false);
+    }
+  };
+
+  const handleChangeOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError(null);
+    if (newPwd.length < 4) {
+      setPwdError('New password must be at least 4 characters.');
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      setPwdError('New password and confirmation do not match.');
+      return;
+    }
+    setIsChangingPwd(true);
+    try {
+      await changeOwnPassword(currentPwd, newPwd);
+      setPwdSuccess(true);
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : 'Failed to update password.');
+    } finally {
+      setIsChangingPwd(false);
     }
   };
 
@@ -100,41 +147,72 @@ export function AdminPortal({
               PTA Board Admin Sign-In
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Enter your TCPC K5 admin passcode to manage calendar events, build sign-up forms, view volunteer contact rosters, and update finances.
+              Sign in with your board admin ID and password to manage calendar events, build sign-up forms, view volunteer contact rosters, and update finances.
             </p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4 p-6">
             <div>
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
-                Admin Passcode
+                Admin ID (Username)
               </label>
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
-                  type="password"
+                  type="text"
                   required
                   autoFocus
-                  value={passcode}
+                  autoComplete="username"
+                  value={username}
                   onChange={(e) => {
-                    setPasscode(e.target.value);
+                    setUsername(e.target.value);
                     setLoginError(null);
                   }}
-                  placeholder="Enter admin passcode"
+                  placeholder="Enter your admin ID"
                   className="w-full rounded-xl border border-[#D6CFC2] bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                 />
               </div>
             </div>
 
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                Password
+              </label>
+              <div className="relative">
+                <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setLoginError(null);
+                  }}
+                  placeholder="Enter your password"
+                  className="w-full rounded-xl border border-[#D6CFC2] bg-white py-2.5 pl-10 pr-10 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
             {isDevEnvironment && (
               <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
-                <strong>Local dev default passcode:</strong>{' '}
+                <strong>Local dev Super Admin:</strong>{' '}
                 <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-bold">
-                  tcpc-admin
+                  superadmin
+                </code>{' '}
+                /{' '}
+                <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-bold">
+                  k5pta
                 </code>
-                . In Cloudflare production, set{' '}
-                <code className="font-mono">ADMIN_PASSCODE</code> with{' '}
-                <code className="font-mono">wrangler secret put</code>.
               </div>
             )}
 
@@ -149,7 +227,7 @@ export function AdminPortal({
               disabled={isLoggingIn}
               className="w-full rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800 disabled:opacity-60"
             >
-              {isLoggingIn ? 'Verifying...' : 'Unlock Admin Portal'}
+              {isLoggingIn ? 'Signing In...' : 'Sign In to Admin Portal'}
             </button>
           </form>
         </div>
@@ -177,10 +255,15 @@ export function AdminPortal({
     }
   };
 
-  const tabs: { id: AdminTab; label: string; icon: typeof CalendarPlus; count: number }[] = [
+  const tabs: { id: AdminTab; label: string; icon: typeof CalendarPlus; count?: number }[] = [
     { id: 'events', label: 'Manage Calendar Events', icon: CalendarPlus, count: events.length },
     { id: 'forms', label: 'Sign-Up Form Builder', icon: ClipboardList, count: signUpForms.length },
     { id: 'finance', label: 'Manage Finances', icon: DollarSign, count: transactions.length },
+    {
+      id: 'team',
+      label: currentAdminUser?.role === 'super_admin' ? 'Board & Activity' : 'Activity Log',
+      icon: Users,
+    },
   ];
 
   return (
@@ -192,7 +275,9 @@ export function AdminPortal({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-400/20 px-3 py-1 text-xs font-bold text-gold-300">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                PTA Board Admin Workspace
+                {currentAdminUser
+                  ? `${currentAdminUser.displayName} · ${ADMIN_ROLE_LABELS[currentAdminUser.role]}`
+                  : 'PTA Board Admin Workspace'}
               </span>
               {backendMode === 'api' ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
@@ -230,6 +315,21 @@ export function AdminPortal({
             )}
             <button
               type="button"
+              onClick={() => {
+                setPwdError(null);
+                setPwdSuccess(false);
+                setCurrentPwd('');
+                setNewPwd('');
+                setConfirmPwd('');
+                setShowChangePasswordModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/15"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Change Password
+            </button>
+            <button
+              type="button"
               onClick={logoutAdmin}
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/15"
             >
@@ -257,13 +357,15 @@ export function AdminPortal({
               >
                 <Icon className="h-4 w-4" />
                 {tab.label}
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    isActive ? 'bg-brand-900/15 text-brand-900' : 'bg-white/10 text-slate-300'
-                  }`}
-                >
-                  {tab.count}
-                </span>
+                {typeof tab.count === 'number' && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      isActive ? 'bg-brand-900/15 text-brand-900' : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -285,6 +387,122 @@ export function AdminPortal({
         />
       )}
       {activeTab === 'finance' && <AdminFinanceTab />}
+      {activeTab === 'team' && <AdminTeamTab />}
+
+      {/* Change Own Password Modal */}
+      {showChangePasswordModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-5 py-4">
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Change My Password
+                </h3>
+                {currentAdminUser && (
+                  <p className="font-mono text-xs text-slate-500">
+                    @{currentAdminUser.username} · {ADMIN_ROLE_LABELS[currentAdminUser.role]}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChangePasswordModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {pwdSuccess ? (
+              <div className="space-y-4 p-6 text-center">
+                <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
+                <div>
+                  <h4 className="font-display text-lg font-bold text-slate-900">
+                    Password Updated
+                  </h4>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Your password has been changed. Use your new password the next time you sign in.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowChangePasswordModal(false)}
+                  className="rounded-xl bg-brand-700 px-5 py-2 text-xs font-bold text-white hover:bg-brand-800"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleChangeOwnPassword} className="space-y-4 p-5">
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Current Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={currentPwd}
+                    onChange={(e) => setCurrentPwd(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    New Password (4+ chars)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={4}
+                    autoComplete="new-password"
+                    value={newPwd}
+                    onChange={(e) => setNewPwd(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={4}
+                    autoComplete="new-password"
+                    value={confirmPwd}
+                    onChange={(e) => setConfirmPwd(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                  />
+                </div>
+
+                {pwdError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800">
+                    {pwdError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePasswordModal(false)}
+                    className="rounded-xl border border-[#D6CFC2] bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#FAF8F4]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isChangingPwd}
+                    className="rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-800 disabled:opacity-60"
+                  >
+                    {isChangingPwd ? 'Updating...' : 'Update Password'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

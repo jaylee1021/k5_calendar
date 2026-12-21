@@ -4,7 +4,9 @@ import {
   getStoredAdminToken,
   ptaApi,
   setStoredAdminToken,
+  type CreateAdminUserInput,
   type RolloverSchoolYearInput,
+  type UpdateAdminUserInput,
 } from '../api/client';
 import {
   SEED_EVENTS,
@@ -15,9 +17,12 @@ import {
   SEED_TRANSACTIONS,
 } from '../data/seedData';
 import {
+  ADMIN_ROLE_LABELS,
   CATEGORY_COLOR_PRESETS,
   DEFAULT_EVENT_CATEGORIES,
   FALLBACK_CATEGORY_META,
+  type AdminUser,
+  type AuditLogEntry,
   type EventCategoryItem,
   type EventCategoryMeta,
   type FinanceSettings,
@@ -47,9 +52,18 @@ interface PTAContextValue extends PTAStoreState {
   backendMode: BackendMode;
   isLoading: boolean;
   isAdminAuthenticated: boolean;
+  currentAdminUser: AdminUser | null;
+  adminUsers: AdminUser[];
+  auditLogs: AuditLogEntry[];
   isDevEnvironment: boolean;
-  loginAdmin: (passcode: string) => Promise<void>;
+  loginAdmin: (username: string, password: string) => Promise<void>;
   logoutAdmin: () => void;
+  changeOwnPassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  refreshAdminUsers: () => Promise<void>;
+  createAdminUser: (input: CreateAdminUserInput) => Promise<AdminUser>;
+  updateAdminUser: (id: string, updates: UpdateAdminUserInput) => Promise<AdminUser>;
+  deleteAdminUser: (id: string) => Promise<void>;
+  refreshAuditLogs: () => Promise<void>;
   refreshData: () => Promise<void>;
 
   // Event CRUD
@@ -145,11 +159,23 @@ function loadLocalState(): PTAStoreState {
 
 const PTAContext = createContext<PTAContextValue | null>(null);
 
+const LOCAL_SUPER_ADMIN: AdminUser = {
+  id: 'adm-superadmin',
+  username: 'superadmin',
+  displayName: 'Super Admin',
+  role: 'super_admin',
+  isActive: true,
+  createdAt: new Date().toISOString(),
+};
+
 export function PTAProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PTAStoreState>(loadLocalState);
   const [backendMode, setBackendMode] = useState<BackendMode>('connecting');
   const [isLoading, setIsLoading] = useState(true);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [currentAdminUser, setCurrentAdminUser] = useState<AdminUser | null>(null);
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([LOCAL_SUPER_ADMIN]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [isDevEnvironment, setIsDevEnvironment] = useState(false);
 
   const refreshData = useCallback(async () => {
@@ -170,6 +196,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         financeSettings: data.financeSettings,
       });
       setIsAdminAuthenticated(data.isAdmin);
+      setCurrentAdminUser(data.currentAdminUser ?? null);
       setIsDevEnvironment(data.isDevEnvironment);
       setBackendMode('api');
     } catch {
@@ -178,7 +205,9 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
       setState(loadLocalState());
       setBackendMode('local');
       setIsDevEnvironment(true);
-      setIsAdminAuthenticated(Boolean(getStoredAdminToken()));
+      const hasToken = Boolean(getStoredAdminToken());
+      setIsAdminAuthenticated(hasToken);
+      setCurrentAdminUser(hasToken ? LOCAL_SUPER_ADMIN : null);
     } finally {
       setIsLoading(false);
     }
@@ -202,23 +231,28 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     if (err instanceof ApiError && err.status === 401) {
       setStoredAdminToken(null);
       setIsAdminAuthenticated(false);
+      setCurrentAdminUser(null);
     }
     throw err;
   };
 
-  const loginAdmin = async (passcode: string) => {
+  const loginAdmin = async (username: string, password: string) => {
     if (backendMode === 'local') {
-      if (passcode.trim() !== 'tcpc-admin') {
-        throw new Error('Invalid local admin passcode (use "tcpc-admin" in local offline mode).');
+      if (username.trim().toLowerCase() !== 'superadmin' || password !== 'k5pta') {
+        throw new Error(
+          'Invalid local credentials (use "superadmin" / "k5pta" in local offline mode).'
+        );
       }
       setStoredAdminToken('local-dev-token');
       setIsAdminAuthenticated(true);
+      setCurrentAdminUser(LOCAL_SUPER_ADMIN);
       return;
     }
 
-    const { token } = await ptaApi.login(passcode);
+    const { token, user } = await ptaApi.login(username.trim(), password);
     setStoredAdminToken(token);
     setIsAdminAuthenticated(true);
+    setCurrentAdminUser(user);
     // Re-fetch bootstrap with admin token so private submission emails & answers populate
     await refreshData();
   };
@@ -226,9 +260,137 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
   const logoutAdmin = () => {
     setStoredAdminToken(null);
     setIsAdminAuthenticated(false);
+    setCurrentAdminUser(null);
+    setAdminUsers([]);
+    setAuditLogs([]);
     if (backendMode === 'api') {
       void refreshData();
     }
+  };
+
+  const changeOwnPassword = async (currentPassword: string, newPassword: string) => {
+    if (backendMode === 'local') {
+      if (newPassword.length < 4) {
+        throw new Error('New password must be at least 4 characters.');
+      }
+      return;
+    }
+    try {
+      await ptaApi.changeOwnPassword(currentPassword, newPassword);
+    } catch (err) {
+      return handleApiError(err);
+    }
+  };
+
+  const refreshAuditLogs = useCallback(async () => {
+    if (backendMode !== 'api' || !isAdminAuthenticated) return;
+    try {
+      const logs = await ptaApi.getAuditLogs();
+      setAuditLogs(logs);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setStoredAdminToken(null);
+        setIsAdminAuthenticated(false);
+        setCurrentAdminUser(null);
+      }
+    }
+  }, [backendMode, isAdminAuthenticated]);
+
+  const refreshAdminUsers = useCallback(async () => {
+    if (backendMode !== 'api' || !isAdminAuthenticated || currentAdminUser?.role !== 'super_admin') {
+      return;
+    }
+    try {
+      const users = await ptaApi.getAdminUsers();
+      setAdminUsers(users);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setStoredAdminToken(null);
+        setIsAdminAuthenticated(false);
+        setCurrentAdminUser(null);
+      }
+    }
+  }, [backendMode, isAdminAuthenticated, currentAdminUser?.role]);
+
+  const createAdminUser: PTAContextValue['createAdminUser'] = async (input) => {
+    if (backendMode === 'api') {
+      try {
+        const created = await ptaApi.createAdminUser(input);
+        setAdminUsers((prev) => [...prev, created]);
+        void refreshAuditLogs();
+        return created;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+    const created: AdminUser = {
+      id: generateId('adm'),
+      username: input.username.trim(),
+      displayName: input.displayName.trim(),
+      role: input.role,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+    setAdminUsers((prev) => [...prev, created]);
+    setAuditLogs((prev) => [
+      {
+        id: generateId('aud'),
+        adminUserId: currentAdminUser?.id ?? 'adm-superadmin',
+        adminName: currentAdminUser?.displayName ?? 'Super Admin',
+        adminRole: currentAdminUser?.role ?? 'super_admin',
+        action: 'admin.create',
+        entityType: 'admin_user',
+        entityId: created.id,
+        summary: `Added ${created.displayName} (@${created.username}) as ${ADMIN_ROLE_LABELS[created.role]}`,
+        createdAt: new Date().toISOString(),
+      },
+      ...prev,
+    ]);
+    return created;
+  };
+
+  const updateAdminUser: PTAContextValue['updateAdminUser'] = async (id, updates) => {
+    if (backendMode === 'api') {
+      try {
+        const updated = await ptaApi.updateAdminUser(id, updates);
+        setAdminUsers((prev) => prev.map((u) => (u.id === id ? updated : u)));
+        if (currentAdminUser?.id === id) {
+          setCurrentAdminUser(updated);
+        }
+        void refreshAuditLogs();
+        return updated;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+    let nextUser: AdminUser | null = null;
+    setAdminUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== id) return u;
+        nextUser = {
+          ...u,
+          displayName: updates.displayName?.trim() || u.displayName,
+          role: updates.role ?? u.role,
+          isActive: updates.isActive ?? u.isActive,
+        };
+        return nextUser;
+      })
+    );
+    return nextUser ?? LOCAL_SUPER_ADMIN;
+  };
+
+  const deleteAdminUser: PTAContextValue['deleteAdminUser'] = async (id) => {
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteAdminUser(id);
+        setAdminUsers((prev) => prev.filter((u) => u.id !== id));
+        void refreshAuditLogs();
+        return;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+    setAdminUsers((prev) => prev.filter((u) => u.id !== id));
   };
 
   const addEvent: PTAContextValue['addEvent'] = async (eventData) => {
@@ -744,9 +906,18 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         backendMode,
         isLoading,
         isAdminAuthenticated,
+        currentAdminUser,
+        adminUsers,
+        auditLogs,
         isDevEnvironment,
         loginAdmin,
         logoutAdmin,
+        changeOwnPassword,
+        refreshAdminUsers,
+        createAdminUser,
+        updateAdminUser,
+        deleteAdminUser,
+        refreshAuditLogs,
         refreshData,
         addEvent,
         updateEvent,

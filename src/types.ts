@@ -151,6 +151,66 @@ export interface FinanceSettings {
 
 export type NavSection = 'calendar' | 'signups' | 'finance' | 'admin';
 
+export type AdminRole =
+  | 'super_admin'
+  | 'k5_director'
+  | 'president'
+  | 'ow_vp'
+  | 'km_vp'
+  | 'finance'
+  | 'secretary';
+
+export const ADMIN_ROLES: { value: AdminRole; label: string }[] = [
+  { value: 'super_admin', label: 'Super Admin' },
+  { value: 'k5_director', label: 'K5 Director' },
+  { value: 'president', label: 'President' },
+  { value: 'ow_vp', label: 'OW Vice President' },
+  { value: 'km_vp', label: 'KM Vice President' },
+  { value: 'finance', label: 'Finance' },
+  { value: 'secretary', label: 'Secretary' },
+];
+
+export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
+  super_admin: 'Super Admin',
+  k5_director: 'K5 Director',
+  president: 'President',
+  ow_vp: 'OW Vice President',
+  km_vp: 'KM Vice President',
+  finance: 'Finance',
+  secretary: 'Secretary',
+};
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  isActive: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
+export type AuditEntityType =
+  | 'event'
+  | 'category'
+  | 'form'
+  | 'submission'
+  | 'transaction'
+  | 'school_year'
+  | 'admin_user';
+
+export interface AuditLogEntry {
+  id: string;
+  adminUserId: string;
+  adminName: string;
+  adminRole: AdminRole;
+  action: string;
+  entityType: AuditEntityType;
+  entityId?: string;
+  summary: string;
+  createdAt: string;
+}
+
 export interface EventCategoryMeta {
   label: string;
   bg: string;

@@ -1,5 +1,9 @@
 import {
   DEFAULT_EVENT_CATEGORIES,
+  type AdminRole,
+  type AdminUser,
+  type AuditEntityType,
+  type AuditLogEntry,
   type EventCategoryItem,
   type EventRecurrence,
   type FinanceCategory,
@@ -97,6 +101,30 @@ export interface FinanceSettingsRow {
   fundraising_goal: number;
   fundraising_goal_label: string;
   category_budgets_json: string;
+}
+
+export interface AdminUserRow {
+  id: string;
+  username: string;
+  display_name: string;
+  role: string;
+  password_hash: string;
+  password_salt: string;
+  is_active: number;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface AuditLogRow {
+  id: string;
+  admin_user_id: string;
+  admin_name: string;
+  admin_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  summary: string;
+  created_at: string;
 }
 
 function safeParse<T>(json: string, fallback: T): T {
@@ -241,6 +269,63 @@ export function mapFinanceSettingsRow(row: FinanceSettingsRow | null): FinanceSe
       {}
     ),
   };
+}
+
+export function mapAdminUserRow(row: AdminUserRow): AdminUser {
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.display_name,
+    role: row.role as AdminRole,
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+    lastLoginAt: row.last_login_at ?? undefined,
+  };
+}
+
+export function mapAuditLogRow(row: AuditLogRow): AuditLogEntry {
+  return {
+    id: row.id,
+    adminUserId: row.admin_user_id,
+    adminName: row.admin_name,
+    adminRole: row.admin_role as AdminRole,
+    action: row.action,
+    entityType: row.entity_type as AuditEntityType,
+    entityId: row.entity_id ?? undefined,
+    summary: row.summary,
+    createdAt: row.created_at,
+  };
+}
+
+export async function logAudit(
+  db: D1Database,
+  admin: Pick<AdminUser, 'id' | 'displayName' | 'role'>,
+  action: string,
+  entityType: AuditEntityType,
+  entityId: string | null,
+  summary: string
+): Promise<void> {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO audit_logs (id, admin_user_id, admin_name, admin_role, action, entity_type, entity_id, summary, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        generateServerId('aud'),
+        admin.id,
+        admin.displayName,
+        admin.role,
+        action,
+        entityType,
+        entityId,
+        summary,
+        new Date().toISOString()
+      )
+      .run();
+  } catch {
+    // Non-blocking: never fail a primary admin action if audit insert fails
+  }
 }
 
 export function generateServerId(prefix: string): string {

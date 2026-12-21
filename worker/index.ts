@@ -1,6 +1,9 @@
 import { Hono } from 'hono';
 import {
+  ADMIN_ROLE_LABELS,
   CATEGORY_COLOR_PRESETS,
+  type AdminRole,
+  type AdminUser,
   type FinanceCategory,
   type FinanceSettings,
   type FinanceTransaction,
@@ -12,18 +15,25 @@ import {
   createAdminToken,
   extractBearerToken,
   getAdminPasscode,
+  hashPassword,
   verifyAdminToken,
+  verifyPassword,
 } from './auth';
 import {
   generateServerId,
   getAllCategories,
   getAllSchoolYears,
+  logAudit,
+  mapAdminUserRow,
+  mapAuditLogRow,
   mapEventRow,
   mapFinanceSettingsRow,
   mapFormRow,
   mapSchoolYearRow,
   mapSubmissionRow,
   mapTransactionRow,
+  type AdminUserRow,
+  type AuditLogRow,
   type EventRow,
   type FinanceSettingsRow,
   type SchoolYearRow,
@@ -33,7 +43,54 @@ import {
 } from './db';
 import type { WorkerEnv } from './types';
 
-const app = new Hono<{ Bindings: WorkerEnv }>();
+const VALID_ROLES = new Set<AdminRole>([
+  'super_admin',
+  'k5_director',
+  'president',
+  'ow_vp',
+  'km_vp',
+  'finance',
+  'secretary',
+]);
+
+const app = new Hono<{
+  Bindings: WorkerEnv;
+  Variables: { adminUser: AdminUser };
+}>();
+
+async function resolveActiveAdmin(
+  authHeader: string | undefined,
+  db: D1Database,
+  env: WorkerEnv
+): Promise<AdminUser | null> {
+  const token = extractBearerToken(authHeader);
+  const payload = await verifyAdminToken(token, env);
+  if (!payload) return null;
+
+  const row = await db
+    .prepare('SELECT * FROM admin_users WHERE id = ? AND is_active = 1')
+    .bind(payload.userId)
+    .first<AdminUserRow>();
+
+  return row ? mapAdminUserRow(row) : null;
+}
+
+async function ensureBootstrapSuperAdmin(db: D1Database, env: WorkerEnv): Promise<void> {
+  const countRow = await db
+    .prepare('SELECT COUNT(*) as cnt FROM admin_users')
+    .first<{ cnt: number }>();
+  if ((countRow?.cnt ?? 0) > 0) return;
+
+  const defaultPass = getAdminPasscode(env) || 'k5pta';
+  const { hash, salt } = await hashPassword(defaultPass);
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO admin_users (id, username, display_name, role, password_hash, password_salt, is_active)
+       VALUES ('adm-superadmin', 'superadmin', 'Super Admin', 'super_admin', ?, ?, 1)`
+    )
+    .bind(hash, salt)
+    .run();
+}
 
 // Health check
 app.get('/api/health', (c) => {
@@ -41,47 +98,85 @@ app.get('/api/health', (c) => {
 });
 
 // ============================================================================
-// Auth
+// Auth (Board Admin ID + Password)
 // ============================================================================
 app.post('/api/auth/login', async (c) => {
-  const body = await c.req.json<{ passcode?: string }>().catch(() => ({ passcode: '' }));
-  const expected = getAdminPasscode(c.env);
+  const db = c.env.DB;
+  await ensureBootstrapSuperAdmin(db, c.env);
 
-  if (!expected) {
-    return c.json(
-      { error: 'Admin passcode is not configured on the server. Set ADMIN_PASSCODE via Wrangler secrets.' },
-      500
-    );
+  const body = await c.req
+    .json<{ username?: string; password?: string }>()
+    .catch(() => ({ username: '', password: '' }));
+
+  const username = body.username?.trim();
+  const password = body.password ?? '';
+
+  if (!username || !password) {
+    return c.json({ error: 'Username and password are required.' }, 400);
   }
 
-  if (!body.passcode || body.passcode.trim() !== expected) {
-    return c.json({ error: 'Invalid admin passcode.' }, 401);
+  const row = await db
+    .prepare('SELECT * FROM admin_users WHERE LOWER(username) = LOWER(?)')
+    .bind(username)
+    .first<AdminUserRow>();
+
+  if (!row || !row.is_active) {
+    return c.json({ error: 'Invalid username or password.' }, 401);
   }
 
-  const token = await createAdminToken(c.env);
+  const ok = await verifyPassword(password, row.password_hash, row.password_salt);
+  if (!ok) {
+    return c.json({ error: 'Invalid username or password.' }, 401);
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .prepare('UPDATE admin_users SET last_login_at = ? WHERE id = ?')
+    .bind(now, row.id)
+    .run();
+
+  const user = mapAdminUserRow({ ...row, last_login_at: now });
+  const token = await createAdminToken(
+    {
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+    },
+    c.env
+  );
+
   if (!token) {
     return c.json({ error: 'Unable to issue admin session token.' }, 500);
   }
 
-  return c.json({ token });
+  return c.json({ token, user });
 });
 
 app.get('/api/auth/verify', async (c) => {
-  const token = extractBearerToken(c.req.header('Authorization'));
-  const valid = await verifyAdminToken(token, c.env);
+  const adminUser = await resolveActiveAdmin(
+    c.req.header('Authorization'),
+    c.env.DB,
+    c.env
+  );
   return c.json({
-    authenticated: valid,
+    authenticated: Boolean(adminUser),
+    user: adminUser,
     isDevEnvironment: c.env.APP_ENV === 'development',
   });
 });
 
 // ============================================================================
-// Public Bootstrap (Privacy-Safe: omits parent emails & custom answers)
+// Public Bootstrap (Privacy-Safe: omits parent names, emails & custom answers)
 // ============================================================================
 app.get('/api/bootstrap', async (c) => {
   const db = c.env.DB;
-  const token = extractBearerToken(c.req.header('Authorization'));
-  const isAdmin = await verifyAdminToken(token, c.env);
+  const adminUser = await resolveActiveAdmin(
+    c.req.header('Authorization'),
+    db,
+    c.env
+  );
+  const isAdmin = Boolean(adminUser);
 
   const [eventsRes, categories, formsRes, subsRes, txnsRes, settingsRow, schoolYears] =
     await Promise.all([
@@ -114,6 +209,7 @@ app.get('/api/bootstrap', async (c) => {
     schoolYears,
     financeSettings,
     isAdmin,
+    currentAdminUser: adminUser,
     isDevEnvironment: c.env.APP_ENV === 'development',
   });
 });
@@ -191,8 +287,12 @@ app.post('/api/submissions', async (c) => {
     )
     .run();
 
-  const token = extractBearerToken(c.req.header('Authorization'));
-  const isAdmin = await verifyAdminToken(token, c.env);
+  const adminUser = await resolveActiveAdmin(
+    c.req.header('Authorization'),
+    db,
+    c.env
+  );
+  const isAdmin = Boolean(adminUser);
 
   return c.json(
     {
@@ -213,12 +313,274 @@ app.post('/api/submissions', async (c) => {
 // Admin Auth Middleware
 // ============================================================================
 app.use('/api/admin/*', async (c, next) => {
-  const token = extractBearerToken(c.req.header('Authorization'));
-  const valid = await verifyAdminToken(token, c.env);
-  if (!valid) {
+  const adminUser = await resolveActiveAdmin(
+    c.req.header('Authorization'),
+    c.env.DB,
+    c.env
+  );
+  if (!adminUser) {
     return c.json({ error: 'Admin authentication required.' }, 401);
   }
+  c.set('adminUser', adminUser);
   await next();
+});
+
+// ============================================================================
+// Admin: Self Password Change & Activity Audit Log
+// ============================================================================
+app.get('/api/admin/audit-logs', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200'
+  ).all<AuditLogRow>();
+  return c.json((results ?? []).map(mapAuditLogRow));
+});
+
+app.put('/api/admin/me/password', async (c) => {
+  const db = c.env.DB;
+  const admin = c.get('adminUser');
+  const body = await c.req
+    .json<{ currentPassword?: string; newPassword?: string }>()
+    .catch(() => ({ currentPassword: '', newPassword: '' }));
+
+  if (!body.currentPassword || !body.newPassword || body.newPassword.length < 4) {
+    return c.json(
+      { error: 'Current password and a new password (at least 4 characters) are required.' },
+      400
+    );
+  }
+
+  const row = await db
+    .prepare('SELECT * FROM admin_users WHERE id = ?')
+    .bind(admin.id)
+    .first<AdminUserRow>();
+  if (!row) return c.json({ error: 'Account not found.' }, 404);
+
+  const valid = await verifyPassword(body.currentPassword, row.password_hash, row.password_salt);
+  if (!valid) {
+    return c.json({ error: 'Current password is incorrect.' }, 400);
+  }
+
+  const { hash, salt } = await hashPassword(body.newPassword);
+  await db
+    .prepare('UPDATE admin_users SET password_hash = ?, password_salt = ? WHERE id = ?')
+    .bind(hash, salt, admin.id)
+    .run();
+
+  await logAudit(db, admin, 'admin.password_change', 'admin_user', admin.id, `Changed own password`);
+  return c.json({ ok: true });
+});
+
+// ============================================================================
+// Super Admin: Manage Board Admin Users
+// ============================================================================
+app.get('/api/admin/users', async (c) => {
+  const admin = c.get('adminUser');
+  if (admin.role !== 'super_admin') {
+    return c.json({ error: 'Only Super Admin can view and manage admin accounts.' }, 403);
+  }
+
+  const { results } = await c.env.DB.prepare(
+    'SELECT * FROM admin_users ORDER BY created_at ASC'
+  ).all<AdminUserRow>();
+  return c.json((results ?? []).map(mapAdminUserRow));
+});
+
+app.post('/api/admin/users', async (c) => {
+  const db = c.env.DB;
+  const admin = c.get('adminUser');
+  if (admin.role !== 'super_admin') {
+    return c.json({ error: 'Only Super Admin can add board admin accounts.' }, 403);
+  }
+
+  const body = await c.req.json<{
+    username?: string;
+    displayName?: string;
+    role?: AdminRole;
+    password?: string;
+  }>();
+
+  const username = body.username?.trim();
+  const displayName = body.displayName?.trim();
+  const role = body.role;
+  const password = body.password ?? '';
+
+  if (!username || !displayName || !role || !VALID_ROLES.has(role) || password.length < 4) {
+    return c.json(
+      { error: 'Username, display name, valid role, and password (4+ chars) are required.' },
+      400
+    );
+  }
+
+  if (!/^[a-zA-Z0-9._-]+$/.test(username)) {
+    return c.json(
+      { error: 'Username can only contain letters, numbers, dots, hyphens, and underscores.' },
+      400
+    );
+  }
+
+  const dup = await db
+    .prepare('SELECT id FROM admin_users WHERE LOWER(username) = LOWER(?)')
+    .bind(username)
+    .first<{ id: string }>();
+  if (dup) {
+    return c.json({ error: `Username "${username}" is already taken.` }, 409);
+  }
+
+  const id = generateServerId('adm');
+  const { hash, salt } = await hashPassword(password);
+  const createdAt = new Date().toISOString();
+
+  await db
+    .prepare(
+      `INSERT INTO admin_users (id, username, display_name, role, password_hash, password_salt, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+    )
+    .bind(id, username, displayName, role, hash, salt, createdAt)
+    .run();
+
+  const created = await db
+    .prepare('SELECT * FROM admin_users WHERE id = ?')
+    .bind(id)
+    .first<AdminUserRow>();
+
+  await logAudit(
+    db,
+    admin,
+    'admin.create',
+    'admin_user',
+    id,
+    `Added ${displayName} (@${username}) as ${ADMIN_ROLE_LABELS[role]}`
+  );
+
+  return c.json(mapAdminUserRow(created!), 201);
+});
+
+app.put('/api/admin/users/:id', async (c) => {
+  const db = c.env.DB;
+  const admin = c.get('adminUser');
+  if (admin.role !== 'super_admin') {
+    return c.json({ error: 'Only Super Admin can edit board admin accounts.' }, 403);
+  }
+
+  const id = c.req.param('id');
+  const existing = await db
+    .prepare('SELECT * FROM admin_users WHERE id = ?')
+    .bind(id)
+    .first<AdminUserRow>();
+  if (!existing) return c.json({ error: 'Admin user not found.' }, 404);
+
+  const updates = await c.req.json<{
+    displayName?: string;
+    role?: AdminRole;
+    isActive?: boolean;
+    password?: string;
+  }>();
+
+  const nextDisplayName = updates.displayName?.trim() || existing.display_name;
+  const nextRole: AdminRole =
+    updates.role && VALID_ROLES.has(updates.role)
+      ? updates.role
+      : (existing.role as AdminRole);
+  const nextIsActive =
+    typeof updates.isActive === 'boolean' ? updates.isActive : Boolean(existing.is_active);
+
+  // Prevent removing or deactivating the last active super_admin
+  if (existing.role === 'super_admin' && (!nextIsActive || nextRole !== 'super_admin')) {
+    const otherSupers = await db
+      .prepare("SELECT COUNT(*) as cnt FROM admin_users WHERE role = 'super_admin' AND is_active = 1 AND id != ?")
+      .bind(id)
+      .first<{ cnt: number }>();
+    if ((otherSupers?.cnt ?? 0) === 0) {
+      return c.json({ error: 'At least one active Super Admin must remain.' }, 400);
+    }
+  }
+
+  let nextHash = existing.password_hash;
+  let nextSalt = existing.password_salt;
+  let passwordReset = false;
+  if (updates.password && updates.password.length > 0) {
+    if (updates.password.length < 4) {
+      return c.json({ error: 'New password must be at least 4 characters.' }, 400);
+    }
+    const hashed = await hashPassword(updates.password);
+    nextHash = hashed.hash;
+    nextSalt = hashed.salt;
+    passwordReset = true;
+  }
+
+  await db
+    .prepare(
+      `UPDATE admin_users
+       SET display_name = ?, role = ?, is_active = ?, password_hash = ?, password_salt = ?
+       WHERE id = ?`
+    )
+    .bind(nextDisplayName, nextRole, nextIsActive ? 1 : 0, nextHash, nextSalt, id)
+    .run();
+
+  const updated = await db
+    .prepare('SELECT * FROM admin_users WHERE id = ?')
+    .bind(id)
+    .first<AdminUserRow>();
+
+  const changes: string[] = [];
+  if (nextDisplayName !== existing.display_name) changes.push(`name to ${nextDisplayName}`);
+  if (nextRole !== existing.role) changes.push(`role to ${ADMIN_ROLE_LABELS[nextRole]}`);
+  if (nextIsActive !== Boolean(existing.is_active)) {
+    changes.push(nextIsActive ? 'reactivated' : 'deactivated');
+  }
+  if (passwordReset) changes.push('reset password');
+
+  await logAudit(
+    db,
+    admin,
+    'admin.update',
+    'admin_user',
+    id,
+    `Updated @${existing.username}${changes.length ? ` (${changes.join(', ')})` : ''}`
+  );
+
+  return c.json(mapAdminUserRow(updated!));
+});
+
+app.delete('/api/admin/users/:id', async (c) => {
+  const db = c.env.DB;
+  const admin = c.get('adminUser');
+  if (admin.role !== 'super_admin') {
+    return c.json({ error: 'Only Super Admin can remove board admin accounts.' }, 403);
+  }
+
+  const id = c.req.param('id');
+  if (id === admin.id) {
+    return c.json({ error: 'You cannot delete your own currently signed-in account.' }, 400);
+  }
+
+  const existing = await db
+    .prepare('SELECT * FROM admin_users WHERE id = ?')
+    .bind(id)
+    .first<AdminUserRow>();
+  if (!existing) return c.json({ error: 'Admin user not found.' }, 404);
+
+  if (existing.role === 'super_admin') {
+    const otherSupers = await db
+      .prepare("SELECT COUNT(*) as cnt FROM admin_users WHERE role = 'super_admin' AND is_active = 1 AND id != ?")
+      .bind(id)
+      .first<{ cnt: number }>();
+    if ((otherSupers?.cnt ?? 0) === 0) {
+      return c.json({ error: 'At least one active Super Admin must remain.' }, 400);
+    }
+  }
+
+  await db.prepare('DELETE FROM admin_users WHERE id = ?').bind(id).run();
+  await logAudit(
+    db,
+    admin,
+    'admin.delete',
+    'admin_user',
+    id,
+    `Removed board admin ${existing.display_name} (@${existing.username})`
+  );
+
+  return c.json({ ok: true });
 });
 
 // ============================================================================
@@ -260,6 +622,14 @@ app.post('/api/admin/events', async (c) => {
     .run();
 
   const row = await db.prepare('SELECT * FROM events WHERE id = ?').bind(id).first<EventRow>();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'event.create',
+    'event',
+    id,
+    `Added event "${body.title.trim()}" (${body.date})`
+  );
   return c.json(mapEventRow(row!), 201);
 });
 
@@ -298,17 +668,37 @@ app.put('/api/admin/events/:id', async (c) => {
     .run();
 
   const updated = await db.prepare('SELECT * FROM events WHERE id = ?').bind(id).first<EventRow>();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'event.update',
+    'event',
+    id,
+    `Updated event "${merged.title.trim()}"`
+  );
   return c.json(mapEventRow(updated!));
 });
 
 app.delete('/api/admin/events/:id', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
+  const existing = await db
+    .prepare('SELECT title FROM events WHERE id = ?')
+    .bind(id)
+    .first<{ title: string }>();
   await db.prepare('PRAGMA foreign_keys = ON').run();
   await db.prepare('DELETE FROM signup_submissions WHERE event_id = ?').bind(id).run();
   await db.prepare('DELETE FROM signup_forms WHERE event_id = ?').bind(id).run();
   await db.prepare('UPDATE finance_transactions SET event_id = NULL WHERE event_id = ?').bind(id).run();
   await db.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'event.delete',
+    'event',
+    id,
+    `Deleted event "${existing?.title ?? id}"`
+  );
   return c.json({ ok: true });
 });
 
@@ -348,6 +738,15 @@ app.post('/api/admin/categories', async (c) => {
     )
     .bind(id, label, preset.bg, preset.text, preset.border, preset.dot, existing.length + 1)
     .run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.create',
+    'category',
+    id,
+    `Added category "${label}"`
+  );
 
   return c.json(
     {
@@ -400,6 +799,15 @@ app.put('/api/admin/categories/:id', async (c) => {
     .bind(updated.label, updated.bg, updated.text, updated.border, updated.dot, id)
     .run();
 
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.update',
+    'category',
+    id,
+    `Updated category "${updated.label}"`
+  );
+
   return c.json(updated);
 });
 
@@ -415,7 +823,20 @@ app.delete('/api/admin/categories/:id', async (c) => {
     return c.json({ error: 'At least one event category must remain.' }, 400);
   }
 
+  const existingCat = await db
+    .prepare('SELECT label FROM event_categories WHERE id = ?')
+    .bind(id)
+    .first<{ label: string }>();
+
   await db.prepare('DELETE FROM event_categories WHERE id = ?').bind(id).run();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.delete',
+    'category',
+    id,
+    `Removed category "${existingCat?.label ?? id}"`
+  );
   return c.json({ ok: true });
 });
 
@@ -457,6 +878,14 @@ app.post('/api/admin/forms', async (c) => {
       .prepare('SELECT * FROM signup_forms WHERE id = ?')
       .bind(existing.id)
       .first<SignUpFormRow>();
+    await logAudit(
+      db,
+      c.get('adminUser'),
+      'form.update',
+      'form',
+      existing.id,
+      `Updated sign-up form "${body.title.trim()}"`
+    );
     return c.json(mapFormRow(updated!));
   }
 
@@ -485,14 +914,34 @@ app.post('/api/admin/forms', async (c) => {
     .prepare('SELECT * FROM signup_forms WHERE id = ?')
     .bind(id)
     .first<SignUpFormRow>();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'form.create',
+    'form',
+    id,
+    `Created sign-up form "${body.title.trim()}"`
+  );
   return c.json(mapFormRow(created!), 201);
 });
 
 app.delete('/api/admin/forms/:id', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
+  const existingForm = await db
+    .prepare('SELECT title FROM signup_forms WHERE id = ?')
+    .bind(id)
+    .first<{ title: string }>();
   await db.prepare('DELETE FROM signup_submissions WHERE form_id = ?').bind(id).run();
   await db.prepare('DELETE FROM signup_forms WHERE id = ?').bind(id).run();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'form.delete',
+    'form',
+    id,
+    `Deleted sign-up form "${existingForm?.title ?? id}"`
+  );
   return c.json({ ok: true });
 });
 
@@ -507,7 +956,19 @@ app.get('/api/admin/submissions', async (c) => {
 app.delete('/api/admin/submissions/:id', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
+  const existingSub = await db
+    .prepare('SELECT respondent_name FROM signup_submissions WHERE id = ?')
+    .bind(id)
+    .first<{ respondent_name: string }>();
   await db.prepare('DELETE FROM signup_submissions WHERE id = ?').bind(id).run();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'submission.delete',
+    'submission',
+    id,
+    `Removed sign-up from ${existingSub?.respondent_name ?? 'participant'}`
+  );
   return c.json({ ok: true });
 });
 
@@ -552,6 +1013,15 @@ app.post('/api/admin/transactions', async (c) => {
     .prepare('SELECT * FROM finance_transactions WHERE id = ?')
     .bind(id)
     .first<TransactionRow>();
+  const roundedAmt = (Math.round(body.amount * 100) / 100).toFixed(2);
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'transaction.create',
+    'transaction',
+    id,
+    `Recorded ${body.type} $${roundedAmt} — ${body.description.trim()}`
+  );
   return c.json(mapTransactionRow(created!), 201);
 });
 
@@ -592,13 +1062,34 @@ app.put('/api/admin/transactions/:id', async (c) => {
     .prepare('SELECT * FROM finance_transactions WHERE id = ?')
     .bind(id)
     .first<TransactionRow>();
+  const roundedAmt = (Math.round(Number(merged.amount) * 100) / 100).toFixed(2);
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'transaction.update',
+    'transaction',
+    id,
+    `Updated transaction "${merged.description.trim()}" ($${roundedAmt})`
+  );
   return c.json(mapTransactionRow(updated!));
 });
 
 app.delete('/api/admin/transactions/:id', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
+  const existingTxn = await db
+    .prepare('SELECT description, amount FROM finance_transactions WHERE id = ?')
+    .bind(id)
+    .first<{ description: string; amount: number }>();
   await db.prepare('DELETE FROM finance_transactions WHERE id = ?').bind(id).run();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'transaction.delete',
+    'transaction',
+    id,
+    `Deleted transaction "${existingTxn?.description ?? id}"`
+  );
   return c.json({ ok: true });
 });
 
@@ -637,6 +1128,15 @@ app.put('/api/admin/finance-settings', async (c) => {
       JSON.stringify(merged.categoryBudgets)
     )
     .run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'school_year.update',
+    'school_year',
+    merged.fiscalYear,
+    `Updated finance settings for ${merged.fiscalYear}`
+  );
 
   return c.json(merged);
 });
@@ -687,6 +1187,14 @@ app.put('/api/admin/school-years/:id', async (c) => {
     .prepare('SELECT * FROM school_years WHERE id = ?')
     .bind(id)
     .first<SchoolYearRow>();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'school_year.update',
+    'school_year',
+    id,
+    `Updated ${merged.label.trim()} budgets & goal`
+  );
   return c.json(mapSchoolYearRow(updated!));
 });
 
@@ -694,9 +1202,9 @@ app.put('/api/admin/school-years/:id/activate', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
   const existing = await db
-    .prepare('SELECT id FROM school_years WHERE id = ?')
+    .prepare('SELECT id, label FROM school_years WHERE id = ?')
     .bind(id)
-    .first<{ id: string }>();
+    .first<{ id: string; label: string }>();
 
   if (!existing) return c.json({ error: 'School year not found.' }, 404);
 
@@ -704,6 +1212,15 @@ app.put('/api/admin/school-years/:id/activate', async (c) => {
     db.prepare('UPDATE school_years SET is_current = 0'),
     db.prepare('UPDATE school_years SET is_current = 1 WHERE id = ?').bind(id),
   ]);
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'school_year.activate',
+    'school_year',
+    id,
+    `Set ${existing.label} as active school year`
+  );
 
   const schoolYears = await getAllSchoolYears(db);
   return c.json(schoolYears);
@@ -804,6 +1321,14 @@ app.post('/api/admin/school-years/rollover', async (c) => {
   );
 
   await db.batch(statements);
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'school_year.rollover',
+    'school_year',
+    newYearId,
+    `Rolled over to ${label} (starting balance $${(Math.round(carryOver * 100) / 100).toFixed(2)})`
+  );
   const schoolYears = await getAllSchoolYears(db);
   return c.json(schoolYears, 201);
 });

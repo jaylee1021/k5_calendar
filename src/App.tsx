@@ -46,7 +46,9 @@ function parseRouteFromLocation(): RouteState {
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     const sub = pathname.slice('/admin/'.length);
     const adminTab: AdminTab =
-      sub === 'forms' || sub === 'finance' || sub === 'events' ? sub : 'events';
+      sub === 'forms' || sub === 'finance' || sub === 'events' || sub === 'team'
+        ? sub
+        : 'events';
     return {
       section: 'admin',
       signUpEventId: null,
