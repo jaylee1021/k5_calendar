@@ -42,7 +42,6 @@ export function SignUpView({
     signUpForms,
     submissions,
     addSubmission,
-    getCategoryMeta,
     isAdminAuthenticated,
   } = usePTA();
 
@@ -213,48 +212,40 @@ export function SignUpView({
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      {/* Compact Event Selector Strip (always on top, no bulky page header) */}
+      {/* Event Selector Dropdown (compact on phone & desktop) */}
       {formItems.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {formItems.map(({ form, event }) => {
-            const isSelected = activeItem?.form.id === form.id;
-            const meta = getCategoryMeta(event.category);
-            return (
-              <button
-                key={form.id}
-                type="button"
-                onClick={() => handleSelectEventForm(form.id, event.id)}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
-                  isSelected
-                    ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
-                    : 'border-[#E7E2D8] bg-white text-slate-700 hover:border-brand-300 hover:bg-[#FAF8F4]'
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    isSelected ? 'bg-gold-400' : meta.dot
-                  }`}
-                />
-                <span className="max-w-[200px] truncate">{event.title}</span>
-                <span
-                  className={`text-[11px] font-medium ${
-                    isSelected ? 'text-white/80' : 'text-slate-400'
-                  }`}
-                >
-                  {formatDateShort(event.date)}
-                </span>
-                {!form.isOpen && (
-                  <Lock className={`h-3 w-3 ${isSelected ? 'text-white/80' : 'text-slate-400'}`} />
-                )}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-2 rounded-2xl border border-[#E7E2D8] bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:gap-3">
+          <label
+            htmlFor="signup-event-select"
+            className="flex shrink-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 sm:pl-1"
+          >
+            <CalendarDays className="h-4 w-4 text-brand-700" />
+            Event
+          </label>
+          <select
+            id="signup-event-select"
+            value={activeItem?.form.id ?? ''}
+            onChange={(e) => {
+              const picked = formItems.find((i) => i.form.id === e.target.value);
+              if (picked) {
+                handleSelectEventForm(picked.form.id, picked.event.id);
+              }
+            }}
+            className="w-full flex-1 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2 text-sm font-bold text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+          >
+            {formItems.map(({ form, event }) => (
+              <option key={form.id} value={form.id}>
+                {formatDateShort(event.date)} — {event.title}
+                {!form.isOpen ? ' (Closed)' : ''}
+              </option>
+            ))}
+          </select>
 
           {isAdminAuthenticated && (
             <button
               type="button"
               onClick={onGoToAdminFormBuilder}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-brand-300 bg-brand-50/70 px-3 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100"
             >
               <Plus className="h-3.5 w-3.5" />
               New Form
