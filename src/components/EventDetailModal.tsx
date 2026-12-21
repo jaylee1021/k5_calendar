@@ -43,8 +43,12 @@ export function EventDetailModal({
   const eventSubmissions = form
     ? submissions.filter((s) => s.formId === form.id)
     : [];
-  const totalCapacity = form
-    ? form.slots.reduce((acc, s) => acc + s.capacity, 0)
+  const allSlotsCapped =
+    Boolean(form) &&
+    form!.slots.length > 0 &&
+    form!.slots.every((s) => typeof s.capacity === 'number' && s.capacity > 0);
+  const totalCapacity = allSlotsCapped
+    ? form!.slots.reduce((acc, s) => acc + (s.capacity ?? 0), 0)
     : 0;
 
   return (

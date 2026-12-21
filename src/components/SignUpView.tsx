@@ -130,7 +130,7 @@ export function SignUpView({
     for (const slotId of selectedSlotIds) {
       const slot = form.slots.find((s) => s.id === slotId);
       const taken = slotCounts[slotId] ?? 0;
-      if (slot && taken >= slot.capacity) {
+      if (slot && typeof slot.capacity === 'number' && slot.capacity > 0 && taken >= slot.capacity) {
         setErrorMsg(`Sorry, "${slot.label}" just filled up! Please uncheck it or pick another slot.`);
         return;
       }
@@ -240,7 +240,12 @@ export function SignUpView({
             {formItems.map(({ form, event }) => {
               const isSelected = activeItem?.form.id === form.id;
               const subsCount = submissions.filter((s) => s.formId === form.id).length;
-              const totalSpots = form.slots.reduce((sum, s) => sum + s.capacity, 0);
+              const allSlotsCapped =
+                form.slots.length > 0 &&
+                form.slots.every((s) => typeof s.capacity === 'number' && s.capacity > 0);
+              const totalSpots = allSlotsCapped
+                ? form.slots.reduce((sum, s) => sum + (s.capacity ?? 0), 0)
+                : 0;
               const pct = totalSpots > 0 ? Math.min(100, Math.round((subsCount / totalSpots) * 100)) : 0;
               const meta = getCategoryMeta(event.category);
 
@@ -382,8 +387,9 @@ export function SignUpView({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           {activeItem.form.slots.map((slot) => {
                             const taken = slotCounts[slot.id] ?? 0;
-                            const remaining = Math.max(0, slot.capacity - taken);
-                            const isFull = remaining === 0;
+                            const hasLimit = typeof slot.capacity === 'number' && slot.capacity > 0;
+                            const remaining = hasLimit ? Math.max(0, slot.capacity! - taken) : null;
+                            const isFull = hasLimit && remaining === 0;
                             const isPicked = selectedSlotIds.includes(slot.id);
 
                             return (
@@ -419,31 +425,35 @@ export function SignUpView({
                                       {slot.label}
                                     </span>
                                   </div>
-                                  <span
-                                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                      isFull
-                                        ? 'bg-slate-200 text-slate-600'
-                                        : 'bg-emerald-100 text-emerald-800'
-                                    }`}
-                                  >
-                                    {isFull ? 'Full' : `${remaining} left`}
-                                  </span>
+                                  {hasLimit && (
+                                    <span
+                                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                        isFull
+                                          ? 'bg-slate-200 text-slate-600'
+                                          : 'bg-emerald-100 text-emerald-800'
+                                      }`}
+                                    >
+                                      {isFull ? 'Full' : `${remaining} left`}
+                                    </span>
+                                  )}
                                 </div>
                                 {slot.timeRange && (
                                   <div className="mt-1 pl-7.5 text-xs text-slate-500">
                                     {slot.timeRange}
                                   </div>
                                 )}
-                                <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[#EFEAE0]">
-                                  <div
-                                    className={`h-full rounded-full ${
-                                      isFull ? 'bg-slate-400' : 'bg-brand-600'
-                                    }`}
-                                    style={{
-                                      width: `${Math.min(100, (taken / slot.capacity) * 100)}%`,
-                                    }}
-                                  />
-                                </div>
+                                {hasLimit && (
+                                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[#EFEAE0]">
+                                    <div
+                                      className={`h-full rounded-full ${
+                                        isFull ? 'bg-slate-400' : 'bg-brand-600'
+                                      }`}
+                                      style={{
+                                        width: `${Math.min(100, (taken / slot.capacity!) * 100)}%`,
+                                      }}
+                                    />
+                                  </div>
+                                )}
                               </button>
                             );
                           })}

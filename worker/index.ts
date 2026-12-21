@@ -160,13 +160,15 @@ app.post('/api/submissions', async (c) => {
     if (!slot) {
       return c.json({ error: 'Selected slot does not exist.' }, 400);
     }
-    const countRow = await db
-      .prepare('SELECT COUNT(*) as cnt FROM signup_submissions WHERE form_id = ? AND slot_id = ?')
-      .bind(form.id, slot.id)
-      .first<{ cnt: number }>();
+    if (typeof slot.capacity === 'number' && slot.capacity > 0) {
+      const countRow = await db
+        .prepare('SELECT COUNT(*) as cnt FROM signup_submissions WHERE form_id = ? AND slot_id = ?')
+        .bind(form.id, slot.id)
+        .first<{ cnt: number }>();
 
-    if ((countRow?.cnt ?? 0) >= slot.capacity) {
-      return c.json({ error: 'Sorry, that slot is already full. Please select another slot.' }, 409);
+      if ((countRow?.cnt ?? 0) >= slot.capacity) {
+        return c.json({ error: 'Sorry, that slot is already full. Please select another slot.' }, 409);
+      }
     }
   }
 

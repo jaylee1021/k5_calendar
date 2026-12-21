@@ -58,7 +58,7 @@ export interface VolunteerSlot {
   id: string;
   label: string;
   timeRange?: string;
-  capacity: number;
+  capacity?: number; // Optional max spots; omit for unlimited / hidden spot counter
 }
 
 export interface SignUpForm {

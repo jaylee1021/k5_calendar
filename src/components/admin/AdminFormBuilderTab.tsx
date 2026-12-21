@@ -149,7 +149,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
     if (!selectedEvent) return;
     setTitle(`${selectedEvent.title} — Family RSVP`);
     setSlots([
-      { id: generateId('slot'), label: 'Family Attending', timeRange: 'General Admission', capacity: 80 },
+      { id: generateId('slot'), label: 'Family Attending', timeRange: 'General Admission' },
     ]);
     setFields([
       {
@@ -180,7 +180,7 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
   const addSlot = () => {
     setSlots((prev) => [
       ...prev,
-      { id: generateId('slot'), label: '', timeRange: '', capacity: 4 },
+      { id: generateId('slot'), label: '', timeRange: '', capacity: undefined },
     ]);
   };
 
@@ -232,7 +232,15 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
 
     const cleanSlots = slots
       .filter((s) => s.label.trim() !== '')
-      .map((s) => ({ ...s, label: s.label.trim(), capacity: Math.max(1, Number(s.capacity) || 1) }));
+      .map((s) => ({
+        id: s.id,
+        label: s.label.trim(),
+        timeRange: s.timeRange?.trim() || undefined,
+        capacity:
+          typeof s.capacity === 'number' && s.capacity > 0
+            ? Math.max(1, Math.floor(s.capacity))
+            : undefined,
+      }));
 
     const cleanFields = fields
       .filter((f) => f.label.trim() !== '')
@@ -477,50 +485,72 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
               </p>
             ) : (
               <div className="mt-4 space-y-2.5">
-                {slots.map((slot) => (
-                  <div
-                    key={slot.id}
-                    className="grid grid-cols-1 items-center gap-2 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3 sm:grid-cols-12"
-                  >
-                    <input
-                      type="text"
-                      value={slot.label}
-                      onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
-                      placeholder="Slot name (e.g., Check-In Table)"
-                      className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-5"
-                    />
-                    <input
-                      type="text"
-                      value={slot.timeRange ?? ''}
-                      onChange={(e) => updateSlot(slot.id, { timeRange: e.target.value })}
-                      placeholder="Time (e.g., 5:30 PM – 6:30 PM)"
-                      className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-4"
-                    />
-                    <div className="flex items-center gap-1.5 sm:col-span-2">
-                      <span className="text-[11px] font-semibold text-slate-500">Spots:</span>
+                {slots.map((slot) => {
+                  const hasSpotLimit = typeof slot.capacity === 'number' && slot.capacity > 0;
+                  return (
+                    <div
+                      key={slot.id}
+                      className="grid grid-cols-1 items-center gap-2 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-3 sm:grid-cols-12"
+                    >
                       <input
-                        type="number"
-                        min={1}
-                        max={500}
-                        value={slot.capacity}
-                        onChange={(e) =>
-                          updateSlot(slot.id, { capacity: Number(e.target.value) || 1 })
-                        }
-                        className="w-full rounded-lg border border-[#D6CFC2] bg-white px-2 py-1.5 text-xs font-bold"
+                        type="text"
+                        value={slot.label}
+                        onChange={(e) => updateSlot(slot.id, { label: e.target.value })}
+                        placeholder="Slot name (e.g., Check-In Table)"
+                        className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-4"
                       />
+                      <input
+                        type="text"
+                        value={slot.timeRange ?? ''}
+                        onChange={(e) => updateSlot(slot.id, { timeRange: e.target.value })}
+                        placeholder="Time (optional)"
+                        className="rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs sm:col-span-3"
+                      />
+                      <div className="flex items-center gap-2 sm:col-span-4">
+                        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                          <input
+                            type="checkbox"
+                            checked={hasSpotLimit}
+                            onChange={(e) =>
+                              updateSlot(slot.id, {
+                                capacity: e.target.checked ? 4 : undefined,
+                              })
+                            }
+                            className="h-3.5 w-3.5 rounded accent-brand-700"
+                          />
+                          <span>Limit spots</span>
+                        </label>
+                        {hasSpotLimit ? (
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={slot.capacity ?? ''}
+                            onChange={(e) =>
+                              updateSlot(slot.id, {
+                                capacity: Math.max(1, Number(e.target.value) || 1),
+                              })
+                            }
+                            className="w-20 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1.5 text-xs font-bold"
+                            aria-label="Max spots"
+                          />
+                        ) : (
+                          <span className="text-[11px] italic text-slate-400">No limit</span>
+                        )}
+                      </div>
+                      <div className="flex justify-end sm:col-span-1">
+                        <button
+                          type="button"
+                          onClick={() => removeSlot(slot.id)}
+                          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                          title="Remove slot"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex justify-end sm:col-span-1">
-                      <button
-                        type="button"
-                        onClick={() => removeSlot(slot.id)}
-                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                        title="Remove slot"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -711,9 +741,11 @@ export function AdminFormBuilderTab({ preselectedEventId }: AdminFormBuilderTabP
                             <div className="text-[11px] text-slate-500">{s.timeRange}</div>
                           )}
                         </div>
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                          {s.capacity} spots
-                        </span>
+                        {typeof s.capacity === 'number' && s.capacity > 0 && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            {s.capacity} spots
+                          </span>
+                        )}
                       </div>
                     ))}
                 </div>
