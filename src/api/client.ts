@@ -145,6 +145,13 @@ export const ptaApi = {
       true
     ),
 
+  updateCategory: (id: string, label: string, colorPresetId: string) =>
+    request<EventCategoryItem>(
+      `/api/admin/categories/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify({ label, colorPresetId }) },
+      true
+    ),
+
   deleteCategory: (id: string) =>
     request<{ ok: boolean }>(
       `/api/admin/categories/${encodeURIComponent(id)}`,

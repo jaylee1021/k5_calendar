@@ -15,6 +15,7 @@ import {
   ALL_GRADES,
   CATEGORY_COLOR_PRESETS,
   type EventCategory,
+  type EventCategoryItem,
   type EventRecurrence,
   type GradeLevel,
   type PTAEvent,
@@ -70,6 +71,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
     updateEvent,
     deleteEvent,
     addEventCategory,
+    updateEventCategory,
     deleteEventCategory,
     getCategoryMeta,
     getFormByEventId,
@@ -79,8 +81,9 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
   const [formState, setFormState] = useState(emptyEventForm);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Add New Category modal state
+  // Add / Edit Category modal state
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryColorId, setNewCategoryColorId] = useState(CATEGORY_COLOR_PRESETS[0].id);
   const [categoryError, setCategoryError] = useState<string | null>(null);
@@ -235,8 +238,20 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
   };
 
   const openCategoryModal = () => {
+    setEditingCategoryId(null);
     setNewCategoryName('');
     setNewCategoryColorId(CATEGORY_COLOR_PRESETS[0].id);
+    setCategoryError(null);
+    setIsCategoryModalOpen(true);
+  };
+
+  const openEditCategoryModal = (cat: EventCategoryItem) => {
+    const matchedPreset =
+      CATEGORY_COLOR_PRESETS.find((p) => p.dot === cat.dot || p.bg === cat.bg) ??
+      CATEGORY_COLOR_PRESETS[0];
+    setEditingCategoryId(cat.id);
+    setNewCategoryName(cat.label);
+    setNewCategoryColorId(matchedPreset.id);
     setCategoryError(null);
     setIsCategoryModalOpen(true);
   };
@@ -249,23 +264,39 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
     setFormState({ ...formState, category: value });
   };
 
-  const handleCreateCategory = async (e: React.FormEvent) => {
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newCategoryName.trim();
     if (!trimmed) {
       setCategoryError('Please enter a category name.');
       return;
     }
-    if (eventCategories.some((c) => c.label.toLowerCase() === trimmed.toLowerCase())) {
+    if (
+      eventCategories.some(
+        (c) => c.id !== editingCategoryId && c.label.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
       setCategoryError('A category with that name already exists.');
       return;
     }
     try {
-      const created = await addEventCategory(trimmed, newCategoryColorId);
-      setFormState((prev) => ({ ...prev, category: created.id }));
-      setIsCategoryModalOpen(false);
-      setToast(`Added new category "${created.label}".`);
-      setTimeout(() => setToast(null), 3500);
+      if (editingCategoryId) {
+        const updated = await updateEventCategory(
+          editingCategoryId,
+          trimmed,
+          newCategoryColorId
+        );
+        setIsCategoryModalOpen(false);
+        setEditingCategoryId(null);
+        setToast(`Updated category "${updated.label}".`);
+        setTimeout(() => setToast(null), 3500);
+      } else {
+        const created = await addEventCategory(trimmed, newCategoryColorId);
+        setFormState((prev) => ({ ...prev, category: created.id }));
+        setIsCategoryModalOpen(false);
+        setToast(`Added new category "${created.label}".`);
+        setTimeout(() => setToast(null), 3500);
+      }
     } catch (err) {
       setCategoryError(err instanceof Error ? err.message : 'Unable to save category.');
     }
@@ -753,7 +784,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 Event Categories ({eventCategories.length})
               </h2>
               <p className="text-xs text-slate-500">
-                Add new categories or remove unused ones from the calendar and event form.
+                Add, edit, or remove event categories shown on the calendar and event form.
               </p>
             </div>
             <button
@@ -782,9 +813,18 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                   </span>
                   <button
                     type="button"
+                    onClick={() => openEditCategoryModal(cat)}
+                    className="ml-0.5 rounded-full p-0.5 transition hover:bg-black/10"
+                    title={`Edit ${cat.label}`}
+                    aria-label={`Edit ${cat.label}`}
+                  >
+                    <Edit3 className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
                     disabled={isOnlyOne}
                     onClick={() => void handleDeleteCategory(cat.id, cat.label)}
-                    className="ml-0.5 rounded-full p-0.5 transition hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="rounded-full p-0.5 transition hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-30"
                     title={
                       isOnlyOne
                         ? 'At least one category must remain'
@@ -885,7 +925,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
         </div>
       </div>
 
-      {/* Add New Category Modal */}
+      {/* Add / Edit Category Modal */}
       {isCategoryModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
@@ -904,7 +944,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900"
               >
                 <Tag className="h-4 w-4 text-brand-700" />
-                Add New Event Category
+                {editingCategoryId ? 'Edit Event Category' : 'Add New Event Category'}
               </h3>
               <button
                 type="button"
@@ -916,7 +956,7 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
               </button>
             </div>
 
-            <form onSubmit={handleCreateCategory} className="space-y-4 p-5">
+            <form onSubmit={handleSaveCategory} className="space-y-4 p-5">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Category Name <span className="text-rose-600">*</span>
@@ -996,8 +1036,17 @@ export function AdminEventsTab({ onOpenFormBuilderForEvent }: AdminEventsTabProp
                   type="submit"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-800"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Category
+                  {editingCategoryId ? (
+                    <>
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Save Changes
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Category
+                    </>
+                  )}
                 </button>
               </div>
             </form>

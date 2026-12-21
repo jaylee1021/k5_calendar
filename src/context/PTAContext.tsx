@@ -59,6 +59,11 @@ interface PTAContextValue extends PTAStoreState {
 
   // Event Category CRUD
   addEventCategory: (label: string, colorPresetId: string) => Promise<EventCategoryItem>;
+  updateEventCategory: (
+    id: string,
+    label: string,
+    colorPresetId: string
+  ) => Promise<EventCategoryItem>;
   deleteEventCategory: (id: string) => Promise<void>;
   getCategoryMeta: (categoryId: string) => EventCategoryMeta;
 
@@ -344,6 +349,43 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
 
     return created;
+  };
+
+  const updateEventCategory: PTAContextValue['updateEventCategory'] = async (
+    id,
+    label,
+    colorPresetId
+  ) => {
+    const trimmed = label.trim();
+    if (backendMode === 'api') {
+      try {
+        const updated = await ptaApi.updateCategory(id, trimmed, colorPresetId);
+        setState((prev) => ({
+          ...prev,
+          eventCategories: prev.eventCategories.map((c) => (c.id === id ? updated : c)),
+        }));
+        return updated;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    const existing = state.eventCategories.find((c) => c.id === id);
+    const preset = CATEGORY_COLOR_PRESETS.find((p) => p.id === colorPresetId);
+    const updated: EventCategoryItem = {
+      id,
+      label: trimmed,
+      bg: preset?.bg ?? existing?.bg ?? CATEGORY_COLOR_PRESETS[0].bg,
+      text: preset?.text ?? existing?.text ?? CATEGORY_COLOR_PRESETS[0].text,
+      border: preset?.border ?? existing?.border ?? CATEGORY_COLOR_PRESETS[0].border,
+      dot: preset?.dot ?? existing?.dot ?? CATEGORY_COLOR_PRESETS[0].dot,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      eventCategories: prev.eventCategories.map((c) => (c.id === id ? updated : c)),
+    }));
+    return updated;
   };
 
   const deleteEventCategory: PTAContextValue['deleteEventCategory'] = async (id) => {
@@ -710,6 +752,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         updateEvent,
         deleteEvent,
         addEventCategory,
+        updateEventCategory,
         deleteEventCategory,
         getCategoryMeta,
         saveSignUpForm,

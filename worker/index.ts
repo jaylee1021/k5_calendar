@@ -365,6 +365,47 @@ app.post('/api/admin/categories', async (c) => {
   );
 });
 
+app.put('/api/admin/categories/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const body = await c.req.json<{ label?: string; colorPresetId?: string }>();
+  const label = body.label?.trim();
+  if (!label) return c.json({ error: 'Category label is required.' }, 400);
+
+  const all = await getAllCategories(db);
+  const existing = all.find((cat) => cat.id === id);
+  if (!existing) return c.json({ error: 'Category not found.' }, 404);
+
+  const dup = all.find(
+    (cat) => cat.id !== id && cat.label.toLowerCase() === label.toLowerCase()
+  );
+  if (dup) return c.json({ error: 'Another category with that name already exists.' }, 409);
+
+  const preset = body.colorPresetId
+    ? CATEGORY_COLOR_PRESETS.find((p) => p.id === body.colorPresetId)
+    : undefined;
+
+  const updated = {
+    id,
+    label,
+    bg: preset?.bg ?? existing.bg,
+    text: preset?.text ?? existing.text,
+    border: preset?.border ?? existing.border,
+    dot: preset?.dot ?? existing.dot,
+  };
+
+  await db
+    .prepare(
+      `UPDATE event_categories
+       SET label = ?, bg = ?, text = ?, border = ?, dot = ?
+       WHERE id = ?`
+    )
+    .bind(updated.label, updated.bg, updated.text, updated.border, updated.dot, id)
+    .run();
+
+  return c.json(updated);
+});
+
 app.delete('/api/admin/categories/:id', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
