@@ -352,38 +352,100 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
               No transactions recorded yet.
             </div>
           ) : (
-            <div className="mt-6 flex h-56 items-end gap-4 border-b border-[#EFEAE0] px-2 pb-2">
-              {monthlySeries.map((m) => {
-                const incHeight = Math.max(4, Math.round((m.income / maxMonthlyValue) * 100));
-                const expHeight = Math.max(4, Math.round((m.expense / maxMonthlyValue) * 100));
-                return (
-                  <div key={m.monthKey} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                    <div className="flex h-full w-full items-end justify-center gap-1.5">
-                      <div className="group relative flex h-full w-full max-w-[32px] items-end">
-                        <div
-                          className="w-full rounded-t-md bg-brand-600 transition-all hover:bg-brand-700"
-                          style={{ height: m.income > 0 ? `${incHeight}%` : '2px' }}
-                          title={`Income: ${formatCurrency(m.income)}`}
-                        />
+            <>
+              {/* Mobile View: Horizontal Monthly Bars (fits cleanly with zero overflow) */}
+              <div className="mt-5 space-y-3 sm:hidden">
+                {monthlySeries.map((m) => {
+                  const incWidth =
+                    m.income > 0 ? Math.max(4, Math.round((m.income / maxMonthlyValue) * 100)) : 0;
+                  const expWidth =
+                    m.expense > 0 ? Math.max(4, Math.round((m.expense / maxMonthlyValue) * 100)) : 0;
+                  return (
+                    <div
+                      key={m.monthKey}
+                      className="rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] px-3 py-2.5"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-slate-800">{m.label}</span>
+                        <span className="flex items-center gap-2 font-semibold tabular-nums">
+                          <span className="text-brand-700">
+                            +{formatCurrencyCompact(m.income)}
+                          </span>
+                          <span className="text-slate-300">/</span>
+                          <span className="text-coral-500">
+                            -{formatCurrencyCompact(m.expense)}
+                          </span>
+                        </span>
                       </div>
-                      <div className="group relative flex h-full w-full max-w-[32px] items-end">
-                        <div
-                          className="w-full rounded-t-md bg-coral-500 transition-all hover:bg-coral-400"
-                          style={{ height: m.expense > 0 ? `${expHeight}%` : '2px' }}
-                          title={`Expenses: ${formatCurrency(m.expense)}`}
-                        />
+                      <div className="space-y-1">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFEAE0]">
+                          <div
+                            className="h-full rounded-full bg-brand-600 transition-all"
+                            style={{ width: `${incWidth}%` }}
+                          />
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFEAE0]">
+                          <div
+                            className="h-full rounded-full bg-coral-500 transition-all"
+                            style={{ width: `${expWidth}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="text-center">
-                      <div className="text-xs font-bold text-slate-700">{m.label}</div>
-                      <div className="text-[10px] text-slate-400">
-                        +{formatCurrencyCompact(m.income)} / -{formatCurrencyCompact(m.expense)}
+                  );
+                })}
+              </div>
+
+              {/* Tablet & Desktop View: Aligned Vertical Bar Chart with safe scroll */}
+              <div className="mt-6 hidden overflow-x-auto pb-1 sm:block">
+                <div className="flex min-w-full items-end gap-3">
+                  {monthlySeries.map((m) => {
+                    const incHeight = Math.max(
+                      4,
+                      Math.round((m.income / maxMonthlyValue) * 100)
+                    );
+                    const expHeight = Math.max(
+                      4,
+                      Math.round((m.expense / maxMonthlyValue) * 100)
+                    );
+                    return (
+                      <div
+                        key={m.monthKey}
+                        className="flex min-w-[54px] flex-1 flex-col items-center"
+                      >
+                        <div className="flex h-44 w-full items-end justify-center gap-1.5 border-b border-[#EFEAE0] pb-1">
+                          <div className="flex h-full w-full max-w-[26px] items-end">
+                            <div
+                              className="w-full rounded-t-md bg-brand-600 transition-all hover:bg-brand-700"
+                              style={{ height: m.income > 0 ? `${incHeight}%` : '3px' }}
+                              title={`Income: ${formatCurrency(m.income)}`}
+                            />
+                          </div>
+                          <div className="flex h-full w-full max-w-[26px] items-end">
+                            <div
+                              className="w-full rounded-t-md bg-coral-500 transition-all hover:bg-coral-400"
+                              style={{ height: m.expense > 0 ? `${expHeight}%` : '3px' }}
+                              title={`Expenses: ${formatCurrency(m.expense)}`}
+                            />
+                          </div>
+                        </div>
+                        <div className="mt-2 text-center leading-tight">
+                          <div className="whitespace-nowrap text-xs font-bold text-slate-700">
+                            {m.label}
+                          </div>
+                          <div className="mt-0.5 whitespace-nowrap text-[10px] font-medium text-brand-700 tabular-nums">
+                            +{formatCurrencyCompact(m.income)}
+                          </div>
+                          <div className="whitespace-nowrap text-[10px] font-medium text-coral-500 tabular-nums">
+                            -{formatCurrencyCompact(m.expense)}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
         </div>
 
