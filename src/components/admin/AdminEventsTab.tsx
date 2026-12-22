@@ -942,7 +942,7 @@ export function AdminEventsTab({
                       }`}
                     >
                       <ClipboardList className="h-3.5 w-3.5 shrink-0" />
-                      {existingForm ? 'Sign-Up Form' : '+ Sign-Up Form'}
+                      {existingForm ? 'Edit Sign-Up Form' : '+ Sign-Up Form'}
                     </button>
                     <button
                       type="button"
