@@ -215,7 +215,8 @@ function PTAAppShell() {
               className="h-6 w-6 rounded-md bg-white object-contain p-0.5 ring-1 ring-[#E7E2D8]"
             />
             <div>
-              <strong className="text-slate-700">TCPC K5</strong> · Kindergarten – 5th Grade
+              © {new Date().getFullYear()}{' '}
+              <strong className="text-slate-700">TCPC K5</strong>. All rights reserved.
             </div>
           </div>
           <div className="flex items-center gap-4">
