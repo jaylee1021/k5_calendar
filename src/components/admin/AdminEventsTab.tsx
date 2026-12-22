@@ -925,6 +925,15 @@ export function AdminEventsTab({
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <button
                       type="button"
+                      onClick={() => startEdit(evt)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F4F0E8] hover:text-slate-900"
+                      title="Edit calendar event details"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Edit Event
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => onOpenFormBuilderForEvent(evt.id)}
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                         existingForm
@@ -933,21 +942,14 @@ export function AdminEventsTab({
                       }`}
                     >
                       <ClipboardList className="h-3.5 w-3.5" />
-                      {existingForm ? 'Edit Form' : 'Create Sign-Up Form'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEdit(evt)}
-                      className="rounded-lg border border-[#E7E2D8] bg-white p-1.5 text-slate-600 hover:bg-[#F4F0E8] hover:text-slate-900"
-                      title="Edit event"
-                    >
-                      <Edit3 className="h-4 w-4" />
+                      {existingForm ? 'Edit Sign-Up Form' : 'Add Sign-Up Form'}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(evt)}
                       className="rounded-lg border border-[#E7E2D8] bg-white p-1.5 text-rose-600 hover:bg-rose-50"
                       title="Delete event"
+                      aria-label="Delete event"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

@@ -313,7 +313,7 @@ export function SignUpView({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-3 py-1 text-xs font-bold text-brand-800 shadow-2xs transition hover:bg-brand-50"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
-                        Edit Form
+                        Edit Sign-Up Form
                       </button>
                     )}
                   </div>
