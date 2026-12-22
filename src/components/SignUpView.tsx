@@ -558,7 +558,9 @@ export function SignUpView({
                                         [field.id]: e.target.value,
                                       }))
                                     }
-                                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                                    className={`w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 ${
+                                      fieldValues[field.id] ? 'text-slate-900' : 'text-slate-400'
+                                    }`}
                                   >
                                     <option value="">Select an option...</option>
                                     {(field.options ?? []).map((opt) => (

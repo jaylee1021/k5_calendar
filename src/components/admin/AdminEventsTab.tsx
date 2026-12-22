@@ -711,7 +711,7 @@ export function AdminEventsTab({
                   value={formState.category}
                   onChange={(e) => handleCategorySelectChange(e.target.value)}
                   className={`w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 ${
-                    formState.category ? 'text-slate-900' : 'text-slate-500'
+                    formState.category ? 'text-slate-900' : 'text-slate-400'
                   }`}
                 >
                   <option value="">Choose...</option>

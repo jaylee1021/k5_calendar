@@ -37,6 +37,13 @@
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
   }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #94a3b8;
+    font-weight: 400;
+    opacity: 1;
+  }
 }
 
 /* Custom subtle scrollbars */
