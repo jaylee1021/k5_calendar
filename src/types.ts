@@ -62,6 +62,24 @@ export interface VolunteerSlot {
   capacity?: number; // Optional max spots; omit for unlimited / hidden spot counter
 }
 
+export interface VenmoPaymentConfig {
+  enabled: boolean;
+  venmoHandle: string; // e.g., "@TCPCk5"
+  recipientName?: string; // e.g., "TCPC K5"
+  amount?: number; // Optional fixed dollar amount (e.g., 15)
+  amountNote?: string; // Optional pricing description (e.g., "$15 per family")
+  memo?: string; // Pre-filled Venmo note (defaults to event title)
+  last4Digits?: string; // Optional last 4 phone digits if Venmo asks to verify
+  customQrDataUrl?: string; // Optional uploaded QR image; if empty, QR is auto-generated dynamically
+}
+
+export interface VenmoHandleRecord {
+  handle: string;
+  recipientName?: string;
+  last4Digits?: string;
+  lastUsedAt: string;
+}
+
 export interface SignUpForm {
   id: string;
   eventId: string;
@@ -71,6 +89,7 @@ export interface SignUpForm {
   deadline?: string;
   slots: VolunteerSlot[];
   fields: FormField[];
+  payment?: VenmoPaymentConfig;
   createdAt: string;
 }
 
@@ -82,6 +101,8 @@ export interface SignUpSubmission {
   respondentName: string;
   respondentEmail: string;
   responses: Record<string, string | boolean>;
+  isPaid?: boolean;
+  paidAt?: string;
   submittedAt: string;
 }
 

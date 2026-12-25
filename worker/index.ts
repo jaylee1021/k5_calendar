@@ -23,6 +23,7 @@ import {
   generateServerId,
   getAllCategories,
   getAllSchoolYears,
+  getRecentVenmoHandles,
   logAudit,
   mapAdminUserRow,
   mapAuditLogRow,
@@ -32,6 +33,7 @@ import {
   mapSchoolYearRow,
   mapSubmissionRow,
   mapTransactionRow,
+  recordRecentVenmoHandle,
   type AdminUserRow,
   type AuditLogRow,
   type EventRow,
@@ -178,7 +180,7 @@ app.get('/api/bootstrap', async (c) => {
   );
   const isAdmin = Boolean(adminUser);
 
-  const [eventsRes, categories, formsRes, subsRes, txnsRes, settingsRow, schoolYears] =
+  const [eventsRes, categories, formsRes, subsRes, txnsRes, settingsRow, schoolYears, recentVenmoHandles] =
     await Promise.all([
       db.prepare('SELECT * FROM events ORDER BY date ASC, start_time ASC').all<EventRow>(),
       getAllCategories(db),
@@ -187,6 +189,7 @@ app.get('/api/bootstrap', async (c) => {
       db.prepare('SELECT * FROM finance_transactions ORDER BY date DESC, created_at DESC').all<TransactionRow>(),
       db.prepare('SELECT * FROM finance_settings WHERE id = 1').first<FinanceSettingsRow>(),
       getAllSchoolYears(db),
+      getRecentVenmoHandles(db),
     ]);
 
   const currentYear = schoolYears.find((y) => y.isCurrent) ?? schoolYears[0];
@@ -208,6 +211,7 @@ app.get('/api/bootstrap', async (c) => {
     transactions: (txnsRes.results ?? []).map(mapTransactionRow),
     schoolYears,
     financeSettings,
+    recentVenmoHandles,
     isAdmin,
     currentAdminUser: adminUser,
     isDevEnvironment: c.env.APP_ENV === 'development',
@@ -856,11 +860,42 @@ app.post('/api/admin/forms', async (c) => {
     .bind(body.eventId)
     .first<SignUpFormRow>();
 
+  const cleanPayment =
+    body.payment && body.payment.enabled && body.payment.venmoHandle?.trim()
+      ? {
+          enabled: true,
+          venmoHandle: `@${body.payment.venmoHandle.trim().replace(/^@+/, '')}`,
+          recipientName: body.payment.recipientName?.trim() || undefined,
+          amount:
+            typeof body.payment.amount === 'number' && body.payment.amount > 0
+              ? Math.round(body.payment.amount * 100) / 100
+              : undefined,
+          amountNote: body.payment.amountNote?.trim() || undefined,
+          memo: body.payment.memo?.trim() || undefined,
+          last4Digits: body.payment.last4Digits?.trim() || undefined,
+          customQrDataUrl:
+            body.payment.customQrDataUrl && body.payment.customQrDataUrl.startsWith('data:image/')
+              ? body.payment.customQrDataUrl
+              : undefined,
+        }
+      : null;
+
+  const paymentJson = cleanPayment ? JSON.stringify(cleanPayment) : null;
+
+  if (cleanPayment) {
+    await recordRecentVenmoHandle(
+      db,
+      cleanPayment.venmoHandle,
+      cleanPayment.recipientName,
+      cleanPayment.last4Digits
+    );
+  }
+
   if (existing) {
     await db
       .prepare(
         `UPDATE signup_forms
-         SET title = ?, description = ?, is_open = ?, deadline = ?, slots_json = ?, fields_json = ?
+         SET title = ?, description = ?, is_open = ?, deadline = ?, slots_json = ?, fields_json = ?, payment_json = ?
          WHERE id = ?`
       )
       .bind(
@@ -870,6 +905,7 @@ app.post('/api/admin/forms', async (c) => {
         body.deadline || null,
         JSON.stringify(body.slots ?? []),
         JSON.stringify(body.fields ?? []),
+        paymentJson,
         existing.id
       )
       .run();
@@ -894,8 +930,8 @@ app.post('/api/admin/forms', async (c) => {
 
   await db
     .prepare(
-      `INSERT INTO signup_forms (id, event_id, title, description, is_open, deadline, slots_json, fields_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO signup_forms (id, event_id, title, description, is_open, deadline, slots_json, fields_json, payment_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       id,
@@ -906,6 +942,7 @@ app.post('/api/admin/forms', async (c) => {
       body.deadline || null,
       JSON.stringify(body.slots ?? []),
       JSON.stringify(body.fields ?? []),
+      paymentJson,
       createdAt
     )
     .run();
@@ -951,6 +988,41 @@ app.get('/api/admin/submissions', async (c) => {
     .prepare('SELECT * FROM signup_submissions ORDER BY submitted_at DESC')
     .all<SubmissionRow>();
   return c.json((results ?? []).map((r) => mapSubmissionRow(r, true)));
+});
+
+app.put('/api/admin/submissions/:id/paid', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const existing = await db
+    .prepare('SELECT * FROM signup_submissions WHERE id = ?')
+    .bind(id)
+    .first<SubmissionRow>();
+  if (!existing) return c.json({ error: 'Sign-up submission not found.' }, 404);
+
+  const body = await c.req.json<{ isPaid?: boolean }>().catch(() => ({ isPaid: undefined }));
+  const nextPaid = typeof body.isPaid === 'boolean' ? body.isPaid : !Boolean(existing.is_paid);
+  const paidAt = nextPaid ? new Date().toISOString() : null;
+
+  await db
+    .prepare('UPDATE signup_submissions SET is_paid = ?, paid_at = ? WHERE id = ?')
+    .bind(nextPaid ? 1 : 0, paidAt, id)
+    .run();
+
+  const updated = await db
+    .prepare('SELECT * FROM signup_submissions WHERE id = ?')
+    .bind(id)
+    .first<SubmissionRow>();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'submission.payment',
+    'submission',
+    id,
+    `Marked ${existing.respondent_name} as ${nextPaid ? 'Paid' : 'Unpaid'}`
+  );
+
+  return c.json(mapSubmissionRow(updated!, true));
 });
 
 app.delete('/api/admin/submissions/:id', async (c) => {

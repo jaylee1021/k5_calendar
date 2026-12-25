@@ -31,6 +31,7 @@ import {
   type SchoolYear,
   type SignUpForm,
   type SignUpSubmission,
+  type VenmoHandleRecord,
 } from '../types';
 import { generateId } from '../utils/format';
 
@@ -44,6 +45,7 @@ interface PTAStoreState {
   transactions: FinanceTransaction[];
   schoolYears: SchoolYear[];
   financeSettings: FinanceSettings;
+  recentVenmoHandles: VenmoHandleRecord[];
 }
 
 export type BackendMode = 'connecting' | 'api' | 'local';
@@ -92,6 +94,7 @@ interface PTAContextValue extends PTAStoreState {
   addSubmission: (
     submission: Omit<SignUpSubmission, 'id' | 'submittedAt'>
   ) => Promise<SignUpSubmission>;
+  setSubmissionPaid: (id: string, isPaid: boolean) => Promise<void>;
   deleteSubmission: (id: string) => Promise<void>;
   refreshAdminSubmissions: () => Promise<void>;
 
@@ -115,6 +118,14 @@ interface PTAContextValue extends PTAStoreState {
   resetDemoData: () => void;
 }
 
+const DEFAULT_VENMO_HANDLES: VenmoHandleRecord[] = [
+  {
+    handle: '@TCPCk5',
+    recipientName: 'TCPC K5',
+    lastUsedAt: new Date().toISOString(),
+  },
+];
+
 const defaultState: PTAStoreState = {
   events: SEED_EVENTS,
   eventCategories: DEFAULT_EVENT_CATEGORIES,
@@ -123,6 +134,7 @@ const defaultState: PTAStoreState = {
   transactions: SEED_TRANSACTIONS,
   schoolYears: SEED_SCHOOL_YEARS,
   financeSettings: SEED_FINANCE_SETTINGS,
+  recentVenmoHandles: DEFAULT_VENMO_HANDLES,
 };
 
 function loadLocalState(): PTAStoreState {
@@ -151,6 +163,10 @@ function loadLocalState(): PTAStoreState {
       transactions,
       schoolYears,
       financeSettings: parsed.financeSettings ?? SEED_FINANCE_SETTINGS,
+      recentVenmoHandles:
+        parsed.recentVenmoHandles && parsed.recentVenmoHandles.length > 0
+          ? parsed.recentVenmoHandles
+          : DEFAULT_VENMO_HANDLES,
     };
   } catch {
     return defaultState;
@@ -194,6 +210,10 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         transactions: data.transactions,
         schoolYears: loadedSchoolYears,
         financeSettings: data.financeSettings,
+        recentVenmoHandles:
+          data.recentVenmoHandles && data.recentVenmoHandles.length > 0
+            ? data.recentVenmoHandles
+            : DEFAULT_VENMO_HANDLES,
       });
       setIsAdminAuthenticated(data.isAdmin);
       setCurrentAdminUser(data.currentAdminUser ?? null);
@@ -578,6 +598,28 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const upsertRecentVenmoHandleInState = (
+    prevList: VenmoHandleRecord[],
+    form: SignUpForm
+  ): VenmoHandleRecord[] => {
+    const p = form.payment;
+    if (!p?.enabled || !p.venmoHandle?.trim()) return prevList;
+    const clean = `@${p.venmoHandle.trim().replace(/^@+/, '')}`;
+    const existing = prevList.find(
+      (item) => item.handle.toLowerCase() === clean.toLowerCase()
+    );
+    const nextEntry: VenmoHandleRecord = {
+      handle: clean,
+      recipientName: p.recipientName?.trim() || existing?.recipientName,
+      last4Digits: p.last4Digits?.trim() || existing?.last4Digits,
+      lastUsedAt: new Date().toISOString(),
+    };
+    return [
+      nextEntry,
+      ...prevList.filter((item) => item.handle.toLowerCase() !== clean.toLowerCase()),
+    ].slice(0, 12);
+  };
+
   const saveSignUpForm: PTAContextValue['saveSignUpForm'] = async (formData) => {
     if (backendMode === 'api') {
       try {
@@ -589,6 +631,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
             signUpForms: exists
               ? prev.signUpForms.map((f) => (f.id === saved.id ? saved : f))
               : [...prev.signUpForms, saved],
+            recentVenmoHandles: upsertRecentVenmoHandleInState(prev.recentVenmoHandles, saved),
           };
         });
         return saved;
@@ -613,6 +656,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         signUpForms: prev.signUpForms.map((f) => (f.id === target.id ? updated : f)),
+        recentVenmoHandles: upsertRecentVenmoHandleInState(prev.recentVenmoHandles, updated),
       }));
       return updated;
     }
@@ -625,6 +669,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       signUpForms: [...prev.signUpForms, created],
+      recentVenmoHandles: upsertRecentVenmoHandleInState(prev.recentVenmoHandles, created),
     }));
     return created;
   };
@@ -667,6 +712,29 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
       submissions: [created, ...prev.submissions],
     }));
     return created;
+  };
+
+  const setSubmissionPaid: PTAContextValue['setSubmissionPaid'] = async (id, isPaid) => {
+    if (backendMode === 'api') {
+      try {
+        const updated = await ptaApi.setSubmissionPaid(id, isPaid);
+        setState((prev) => ({
+          ...prev,
+          submissions: prev.submissions.map((s) => (s.id === id ? updated : s)),
+        }));
+        return;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      submissions: prev.submissions.map((s) =>
+        s.id === id
+          ? { ...s, isPaid, paidAt: isPaid ? new Date().toISOString() : undefined }
+          : s
+      ),
+    }));
   };
 
   const deleteSubmission: PTAContextValue['deleteSubmission'] = async (id) => {
@@ -930,6 +998,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         deleteSignUpForm,
         getFormByEventId,
         addSubmission,
+        setSubmissionPaid,
         deleteSubmission,
         refreshAdminSubmissions,
         addTransaction,

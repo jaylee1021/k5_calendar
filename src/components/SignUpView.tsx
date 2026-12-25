@@ -11,16 +11,19 @@ import {
   Lock,
   MapPin,
   Plus,
+  QrCode,
   Users,
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
 import type { SignUpForm } from '../types';
 import {
+  formatCurrency,
   formatDateLong,
   formatDateShort,
   formatEventDateRange,
   formatEventTimeRange,
 } from '../utils/format';
+import { VenmoPaymentCard } from './VenmoPaymentCard';
 
 interface SignUpViewProps {
   initialEventId?: string | null;
@@ -85,6 +88,7 @@ export function SignUpView({
   const [fieldValues, setFieldValues] = useState<Record<string, string | boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedName, setJustSubmittedName] = useState<string | null>(null);
+  const [showPaymentCard, setShowPaymentCard] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -94,6 +98,7 @@ export function SignUpView({
     setFieldValues({});
     setErrorMsg(null);
     setJustSubmittedName(null);
+    setShowPaymentCard(false);
     setCopiedLink(false);
   }, [activeItem?.form.id]);
 
@@ -340,18 +345,76 @@ export function SignUpView({
                   </div>
                 </div>
 
-                {/* Confirmation Alert */}
-                {justSubmittedName && (
-                  <div className="mx-6 mt-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                    <div>
-                      <div className="text-sm font-bold">
-                        Thank you, {justSubmittedName}! You're all signed up.
+                {/* Venmo Payment Strip (when payment is enabled for this event) */}
+                {activeItem.form.payment?.enabled && (
+                  <div className="border-b border-[#EFEAE0] bg-[#F4F9FF]/70 px-6 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#008CFF] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                          Venmo
+                        </span>
+                        {typeof activeItem.form.payment.amount === 'number' &&
+                          activeItem.form.payment.amount > 0 && (
+                            <span className="font-bold text-brand-900">
+                              {formatCurrency(activeItem.form.payment.amount)}
+                            </span>
+                          )}
+                        {activeItem.form.payment.amountNote && (
+                          <span className="font-medium text-slate-700">
+                            {activeItem.form.payment.amountNote}
+                          </span>
+                        )}
+                        <span className="font-mono font-bold text-[#0070CC]">
+                          {activeItem.form.payment.venmoHandle}
+                        </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-emerald-800">
-                        Your response has been recorded for {activeItem.event.title}. Need to add another shift? You can submit again below.
-                      </p>
+                      {!justSubmittedName && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPaymentCard((v) => !v)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#008CFF]/30 bg-white px-2.5 py-1 text-xs font-bold text-[#0070CC] transition hover:bg-[#E8F4FF]"
+                        >
+                          <QrCode className="h-3.5 w-3.5" />
+                          {showPaymentCard ? 'Hide Venmo QR' : 'View Venmo QR / Pay'}
+                        </button>
+                      )}
                     </div>
+                    {showPaymentCard && !justSubmittedName && (
+                      <div className="mt-3">
+                        <VenmoPaymentCard
+                          compact
+                          payment={activeItem.form.payment}
+                          eventTitle={activeItem.event.title}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Confirmation Alert (+ Automatic Venmo Payment Card if enabled) */}
+                {justSubmittedName && (
+                  <div className="mx-6 mt-5 space-y-4">
+                    <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                      <div>
+                        <div className="text-sm font-bold">
+                          Thank you, {justSubmittedName}! You're all signed up.
+                        </div>
+                        <p className="mt-0.5 text-xs text-emerald-800">
+                          {activeItem.form.payment?.enabled
+                            ? `Your response has been recorded for ${activeItem.event.title}. Complete your Venmo payment below to finalize.`
+                            : `Your response has been recorded for ${activeItem.event.title}. Need to add another shift? You can submit again below.`}
+                        </p>
+                      </div>
+                    </div>
+
+                    {activeItem.form.payment?.enabled && (
+                      <VenmoPaymentCard
+                        payment={activeItem.form.payment}
+                        eventTitle={activeItem.event.title}
+                        payerName={justSubmittedName}
+                      />
+                    )}
                   </div>
                 )}
 

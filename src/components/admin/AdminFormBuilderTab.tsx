@@ -2,21 +2,29 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   CheckCircle2,
   ClipboardCheck,
+  DollarSign,
   Download,
   ExternalLink,
   Eye,
   Filter,
+  History,
   Plus,
+  QrCode,
   RefreshCw,
   Sparkles,
   Trash2,
+  Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { usePTA } from '../../context/PTAContext';
-import type { FormField, FormFieldType, VolunteerSlot } from '../../types';
+import type { FormField, FormFieldType, VenmoPaymentConfig, VolunteerSlot } from '../../types';
 import { downloadCSV, formatEventDateRange, generateId } from '../../utils/format';
+import { compressUploadedQrFile, normalizeVenmoHandle } from '../../utils/venmo';
+import { VenmoPaymentCard } from '../VenmoPaymentCard';
 
 interface AdminFormBuilderTabProps {
   preselectedEventId?: string | null;
@@ -45,9 +53,11 @@ export function AdminFormBuilderTab({
     events,
     signUpForms,
     submissions,
+    recentVenmoHandles,
     isAdminAuthenticated,
     saveSignUpForm,
     deleteSignUpForm,
+    setSubmissionPaid,
     deleteSubmission,
     refreshAdminSubmissions,
   } = usePTA();
@@ -153,6 +163,19 @@ export function AdminFormBuilderTab({
   const [showPreview, setShowPreview] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [submissionSlotFilter, setSubmissionSlotFilter] = useState<string>('all');
+  const [submissionPaidFilter, setSubmissionPaidFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
+
+  // Venmo Payment configuration state
+  const [paymentEnabled, setPaymentEnabled] = useState(false);
+  const [venmoHandle, setVenmoHandle] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentAmountNote, setPaymentAmountNote] = useState('');
+  const [paymentMemo, setPaymentMemo] = useState('');
+  const [paymentLast4, setPaymentLast4] = useState('');
+  const [customQrDataUrl, setCustomQrDataUrl] = useState('');
+  const [qrUploadError, setQrUploadError] = useState<string | null>(null);
+  const qrFileInputRef = useRef<HTMLInputElement | null>(null);
   const [highlightedSlotId, setHighlightedSlotId] = useState<string | null>(null);
   const [highlightedFieldId, setHighlightedFieldId] = useState<string | null>(null);
   const pendingFocusSlotIdRef = useRef<string | null>(null);
@@ -206,6 +229,30 @@ export function AdminFormBuilderTab({
           options: f.options ? [...f.options] : undefined,
         }))
       );
+      if (existingForm.payment?.enabled) {
+        setPaymentEnabled(true);
+        setVenmoHandle(existingForm.payment.venmoHandle);
+        setRecipientName(existingForm.payment.recipientName ?? '');
+        setPaymentAmount(
+          typeof existingForm.payment.amount === 'number' && existingForm.payment.amount > 0
+            ? String(existingForm.payment.amount)
+            : ''
+        );
+        setPaymentAmountNote(existingForm.payment.amountNote ?? '');
+        setPaymentMemo(existingForm.payment.memo ?? '');
+        setPaymentLast4(existingForm.payment.last4Digits ?? '');
+        setCustomQrDataUrl(existingForm.payment.customQrDataUrl ?? '');
+      } else {
+        const lastUsed = recentVenmoHandles[0];
+        setPaymentEnabled(false);
+        setVenmoHandle(lastUsed?.handle ?? '@TCPCk5');
+        setRecipientName(lastUsed?.recipientName ?? 'TCPC K5');
+        setPaymentAmount('');
+        setPaymentAmountNote('');
+        setPaymentMemo(selectedEvent?.title ?? '');
+        setPaymentLast4(lastUsed?.last4Digits ?? '');
+        setCustomQrDataUrl('');
+      }
     } else if (selectedEvent) {
       setTitle(`${selectedEvent.title} Sign-Up`);
       setDescription(
@@ -223,9 +270,20 @@ export function AdminFormBuilderTab({
           options: ['Kindergarten', '1st Grade', '2nd Grade', '3rd Grade', '4th Grade', '5th Grade'],
         },
       ]);
+      const lastUsed = recentVenmoHandles[0];
+      setPaymentEnabled(false);
+      setVenmoHandle(lastUsed?.handle ?? '@TCPCk5');
+      setRecipientName(lastUsed?.recipientName ?? 'TCPC K5');
+      setPaymentAmount('');
+      setPaymentAmountNote('');
+      setPaymentMemo(selectedEvent.title);
+      setPaymentLast4(lastUsed?.last4Digits ?? '');
+      setCustomQrDataUrl('');
     }
+    setQrUploadError(null);
     setSavedBanner(null);
     setSubmissionSlotFilter('all');
+    setSubmissionPaidFilter('all');
   }, [selectedEventId, existingForm?.id]);
 
   const eventSubmissions = useMemo(() => {
@@ -243,13 +301,31 @@ export function AdminFormBuilderTab({
     [eventSubmissions, validSlotIds]
   );
 
+  const paidCount = useMemo(
+    () => eventSubmissions.filter((s) => Boolean(s.isPaid)).length,
+    [eventSubmissions]
+  );
+
   const filteredSubmissions = useMemo(() => {
-    if (submissionSlotFilter === 'all') return eventSubmissions;
-    if (submissionSlotFilter === '__none__') {
-      return eventSubmissions.filter((s) => !s.slotId || !validSlotIds.has(s.slotId));
-    }
-    return eventSubmissions.filter((s) => s.slotId === submissionSlotFilter);
-  }, [eventSubmissions, submissionSlotFilter, validSlotIds]);
+    return eventSubmissions.filter((s) => {
+      if (submissionSlotFilter === '__none__') {
+        if (s.slotId && validSlotIds.has(s.slotId)) return false;
+      } else if (submissionSlotFilter !== 'all') {
+        if (s.slotId !== submissionSlotFilter) return false;
+      }
+      if (existingForm?.payment?.enabled) {
+        if (submissionPaidFilter === 'paid' && !s.isPaid) return false;
+        if (submissionPaidFilter === 'unpaid' && s.isPaid) return false;
+      }
+      return true;
+    });
+  }, [
+    eventSubmissions,
+    submissionSlotFilter,
+    submissionPaidFilter,
+    validSlotIds,
+    existingForm?.payment?.enabled,
+  ]);
 
   const applyVolunteerTemplate = () => {
     if (!selectedEvent) return;
@@ -423,6 +499,30 @@ export function AdminFormBuilderTab({
             : undefined,
       }));
 
+    const parsedAmount = paymentAmount.trim() ? Number(paymentAmount) : undefined;
+    const normalizedHandle = normalizeVenmoHandle(venmoHandle);
+    const paymentConfig: VenmoPaymentConfig | undefined =
+      paymentEnabled && normalizedHandle
+        ? {
+            enabled: true,
+            venmoHandle: normalizedHandle,
+            recipientName: recipientName.trim() || undefined,
+            amount:
+              typeof parsedAmount === 'number' && !Number.isNaN(parsedAmount) && parsedAmount > 0
+                ? Math.round(parsedAmount * 100) / 100
+                : undefined,
+            amountNote: paymentAmountNote.trim() || undefined,
+            memo: paymentMemo.trim() || undefined,
+            last4Digits: paymentLast4.trim() || undefined,
+            customQrDataUrl: customQrDataUrl || undefined,
+          }
+        : undefined;
+
+    if (paymentEnabled && !normalizedHandle) {
+      setSavedBanner('Please enter a Venmo handle (e.g., @TCPCk5) or uncheck Venmo Payment.');
+      return;
+    }
+
     try {
       const wasExisting = Boolean(existingForm);
       await saveSignUpForm({
@@ -434,6 +534,7 @@ export function AdminFormBuilderTab({
         deadline: deadline || undefined,
         slots: cleanSlots,
         fields: cleanFields,
+        payment: paymentConfig,
       });
 
       if (!wasExisting) {
@@ -463,13 +564,38 @@ export function AdminFormBuilderTab({
     }
   };
 
+  const handleQrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setQrUploadError(null);
+    try {
+      const dataUrl = await compressUploadedQrFile(file);
+      setCustomQrDataUrl(dataUrl);
+    } catch (err) {
+      setQrUploadError(err instanceof Error ? err.message : 'Unable to process QR image.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handlePickRecentVenmo = (handle: string) => {
+    const rec = recentVenmoHandles.find(
+      (r) => r.handle.toLowerCase() === handle.toLowerCase()
+    );
+    setVenmoHandle(rec?.handle ?? handle);
+    if (rec?.recipientName !== undefined) setRecipientName(rec.recipientName);
+    if (rec?.last4Digits !== undefined) setPaymentLast4(rec.last4Digits);
+  };
+
   const handleExportSubmissions = () => {
     if (!existingForm || !selectedEvent) return;
+    const hasPayment = Boolean(existingForm.payment?.enabled);
     const headers = [
       'Submitted At',
       'Name',
       'Email',
       'Selected Slot',
+      ...(hasPayment ? ['Payment Status'] : []),
       ...existingForm.fields.map((f) => f.label),
     ];
     const rows = filteredSubmissions.map((sub) => {
@@ -480,6 +606,7 @@ export function AdminFormBuilderTab({
         sub.respondentName,
         sub.respondentEmail,
         slotLabel,
+        ...(hasPayment ? [sub.isPaid ? 'Paid' : 'Unpaid'] : []),
         ...existingForm.fields.map((f) => {
           const val = sub.responses[f.id];
           if (typeof val === 'boolean') return val ? 'Yes' : 'No';
@@ -1020,6 +1147,277 @@ export function AdminFormBuilderTab({
             </div>
           </div>
 
+          {/* 4. Event Payment (Venmo) */}
+          <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                  <DollarSign className="h-4 w-4 text-[#008CFF]" />
+                  4. Event Payment — Venmo (Optional)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Collect event fees via Venmo with a one-tap pay button and dynamic QR code (or upload a custom QR).
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={paymentEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setPaymentEnabled(checked);
+                    if (checked && !venmoHandle.trim()) {
+                      const lastUsed = recentVenmoHandles[0];
+                      setVenmoHandle(lastUsed?.handle ?? '@TCPCk5');
+                      if (lastUsed?.recipientName) setRecipientName(lastUsed.recipientName);
+                      if (lastUsed?.last4Digits) setPaymentLast4(lastUsed.last4Digits);
+                    }
+                    if (checked && !paymentMemo.trim() && selectedEvent) {
+                      setPaymentMemo(selectedEvent.title);
+                    }
+                  }}
+                  className="h-4 w-4 accent-[#008CFF]"
+                />
+                Require / Request Venmo Payment
+              </label>
+            </div>
+
+            {paymentEnabled && (
+              <div className="mt-5 space-y-4 border-t border-[#EFEAE0] pt-4">
+                {/* Most Recently Used / Last Used Handle Quick Picker */}
+                {recentVenmoHandles.length > 0 && (
+                  <div className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-3">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                        <History className="h-3.5 w-3.5 text-[#008CFF]" />
+                        Recent / Last Used Venmo Handles
+                      </span>
+                      {recentVenmoHandles.length > 1 && (
+                        <select
+                          aria-label="Choose a recently used Venmo handle"
+                          value={
+                            recentVenmoHandles.find(
+                              (r) =>
+                                r.handle.toLowerCase() ===
+                                normalizeVenmoHandle(venmoHandle).toLowerCase()
+                            )?.handle ?? ''
+                          }
+                          onChange={(e) => {
+                            if (e.target.value) handlePickRecentVenmo(e.target.value);
+                          }}
+                          className="rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
+                        >
+                          <option value="">Choose recent handle...</option>
+                          {recentVenmoHandles.map((rec, idx) => (
+                            <option key={rec.handle} value={rec.handle}>
+                              {rec.handle}
+                              {rec.recipientName ? ` (${rec.recipientName})` : ''}
+                              {idx === 0 ? ' — Last used' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {recentVenmoHandles.slice(0, 6).map((rec, idx) => {
+                        const isSelected =
+                          normalizeVenmoHandle(venmoHandle).toLowerCase() ===
+                          rec.handle.toLowerCase();
+                        return (
+                          <button
+                            key={rec.handle}
+                            type="button"
+                            onClick={() => handlePickRecentVenmo(rec.handle)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+                              isSelected
+                                ? 'border-[#008CFF] bg-[#008CFF] text-white shadow-xs'
+                                : 'border-[#D6CFC2] bg-white text-slate-700 hover:border-[#008CFF] hover:text-[#0070CC]'
+                            }`}
+                          >
+                            <span className="font-mono">{rec.handle}</span>
+                            {idx === 0 && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] uppercase ${
+                                  isSelected
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-[#E8F4FF] text-[#0070CC]'
+                                }`}
+                              >
+                                Last used
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Venmo Handle <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required={paymentEnabled}
+                      value={venmoHandle}
+                      onChange={(e) => setVenmoHandle(e.target.value)}
+                      placeholder="@TCPCk5"
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 font-mono text-sm font-bold text-slate-900 outline-none focus:border-brand-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Recipient Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
+                      placeholder="e.g., TCPC K5"
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Last 4 Phone Digits (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={paymentLast4}
+                      onChange={(e) =>
+                        setPaymentLast4(e.target.value.replace(/\D/g, '').slice(0, 4))
+                      }
+                      placeholder="e.g., 1234"
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-brand-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Fixed Amount $ (Optional)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={paymentAmount}
+                      onChange={(e) => setPaymentAmount(e.target.value)}
+                      placeholder="e.g., 15.00"
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Pricing Note (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={paymentAmountNote}
+                      onChange={(e) => setPaymentAmountNote(e.target.value)}
+                      placeholder="e.g., $15 per family or $5 per child"
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Pre-filled Venmo Memo
+                    </label>
+                    <input
+                      type="text"
+                      value={paymentMemo}
+                      onChange={(e) => setPaymentMemo(e.target.value)}
+                      placeholder={selectedEvent?.title || 'Event name'}
+                      className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
+                    />
+                  </div>
+                </div>
+
+                {/* Custom QR Upload Override */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <QrCode className="h-4 w-4 shrink-0 text-brand-700" />
+                    <span>
+                      {customQrDataUrl ? (
+                        <strong className="text-emerald-700">Using custom uploaded QR image</strong>
+                      ) : (
+                        <>
+                          <strong>QR code auto-generated</strong> from{' '}
+                          <span className="font-mono font-bold text-slate-800">
+                            {normalizeVenmoHandle(venmoHandle) || '@handle'}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={qrFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleQrFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => qrFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F4F0E8]"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {customQrDataUrl ? 'Replace QR Image' : 'Upload Custom QR (Optional)'}
+                    </button>
+                    {customQrDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCustomQrDataUrl('')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Use Auto QR
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {qrUploadError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800">
+                    {qrUploadError}
+                  </div>
+                )}
+
+                {/* Live Venmo Preview */}
+                {normalizeVenmoHandle(venmoHandle) && (
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Live Parent Payment Preview
+                    </div>
+                    <VenmoPaymentCard
+                      compact
+                      eventTitle={selectedEvent?.title || title}
+                      payment={{
+                        enabled: true,
+                        venmoHandle: normalizeVenmoHandle(venmoHandle),
+                        recipientName: recipientName.trim() || undefined,
+                        amount:
+                          paymentAmount.trim() && Number(paymentAmount) > 0
+                            ? Number(paymentAmount)
+                            : undefined,
+                        amountNote: paymentAmountNote.trim() || undefined,
+                        memo: paymentMemo.trim() || undefined,
+                        last4Digits: paymentLast4.trim() || undefined,
+                        customQrDataUrl: customQrDataUrl || undefined,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Save Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E2D8] bg-[#FAF8F4] px-6 py-4">
             {existingForm ? (
@@ -1153,10 +1551,16 @@ export function AdminFormBuilderTab({
               <div>
                 <h3 className="font-display text-lg font-bold text-slate-900">
                   Submitted Sign-Ups ({filteredSubmissions.length}
-                  {submissionSlotFilter !== 'all' ? ` of ${eventSubmissions.length}` : ''})
+                  {submissionSlotFilter !== 'all' || submissionPaidFilter !== 'all'
+                    ? ` of ${eventSubmissions.length}`
+                    : ''}
+                  )
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Admin view with contact emails, shift filter, and custom question answers.
+                  Admin view with contact emails, shift filter, and custom question answers
+                  {existingForm.payment?.enabled
+                    ? ` · ${paidCount} of ${eventSubmissions.length} marked Paid`
+                    : '.'}
                 </p>
               </div>
             </div>
@@ -1183,54 +1587,90 @@ export function AdminFormBuilderTab({
             </div>
           </div>
 
-          {/* Slot / RSVP Filter Bar */}
-          {existingForm.slots.length > 0 && (
+          {/* Slot / RSVP & Payment Filter Bar */}
+          {(existingForm.slots.length > 0 || existingForm.payment?.enabled) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-[#EFEAE0] bg-white px-6 py-3">
               <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <Filter className="h-3 w-3" />
                 Filter:
               </span>
-              <button
-                type="button"
-                onClick={() => setSubmissionSlotFilter('all')}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  submissionSlotFilter === 'all'
-                    ? 'bg-brand-700 text-white'
-                    : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
-                }`}
-              >
-                All ({eventSubmissions.length})
-              </button>
-              {existingForm.slots.map((slot) => {
-                const count = eventSubmissions.filter((s) => s.slotId === slot.id).length;
-                const active = submissionSlotFilter === slot.id;
-                const displayName = slot.title?.trim() || slot.label;
-                return (
+              {existingForm.slots.length > 0 && (
+                <>
                   <button
-                    key={slot.id}
                     type="button"
-                    onClick={() => setSubmissionSlotFilter(slot.id)}
+                    onClick={() => setSubmissionSlotFilter('all')}
                     className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      active
+                      submissionSlotFilter === 'all'
                         ? 'bg-brand-700 text-white'
-                        : 'bg-brand-50 text-brand-800 hover:bg-brand-100'
+                        : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
                     }`}
                   >
-                    {displayName} ({count})
+                    All ({eventSubmissions.length})
                   </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setSubmissionSlotFilter('__none__')}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  submissionSlotFilter === '__none__'
-                    ? 'bg-brand-700 text-white'
-                    : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
-                }`}
-              >
-                RSVP Only / No Shift ({rsvpOnlyCount})
-              </button>
+                  {existingForm.slots.map((slot) => {
+                    const count = eventSubmissions.filter((s) => s.slotId === slot.id).length;
+                    const active = submissionSlotFilter === slot.id;
+                    const displayName = slot.title?.trim() || slot.label;
+                    return (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        onClick={() => setSubmissionSlotFilter(slot.id)}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                          active
+                            ? 'bg-brand-700 text-white'
+                            : 'bg-brand-50 text-brand-800 hover:bg-brand-100'
+                        }`}
+                      >
+                        {displayName} ({count})
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setSubmissionSlotFilter('__none__')}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      submissionSlotFilter === '__none__'
+                        ? 'bg-brand-700 text-white'
+                        : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
+                    }`}
+                  >
+                    RSVP Only / No Shift ({rsvpOnlyCount})
+                  </button>
+                </>
+              )}
+
+              {existingForm.payment?.enabled && (
+                <div className="ml-auto flex flex-wrap items-center gap-1">
+                  {(['all', 'paid', 'unpaid'] as const).map((status) => {
+                    const active = submissionPaidFilter === status;
+                    const label =
+                      status === 'all'
+                        ? 'All Payments'
+                        : status === 'paid'
+                        ? `Paid (${paidCount})`
+                        : `Unpaid (${eventSubmissions.length - paidCount})`;
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => setSubmissionPaidFilter(status)}
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                          active
+                            ? status === 'paid'
+                              ? 'bg-emerald-600 text-white'
+                              : status === 'unpaid'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-slate-800 text-white'
+                            : 'bg-[#F4F0E8] text-slate-600 hover:bg-[#E7E2D8]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -1247,6 +1687,7 @@ export function AdminFormBuilderTab({
                   <tr className="border-b border-[#EFEAE0] bg-[#FCFBF8] text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="px-5 py-3">Volunteer / Family</th>
                     {existingForm.slots.length > 0 && <th className="px-5 py-3">Shift / Slot</th>}
+                    {existingForm.payment?.enabled && <th className="px-5 py-3">Venmo Payment</th>}
                     {existingForm.fields.map((f) => (
                       <th key={f.id} className="px-5 py-3">
                         {f.label}
@@ -1275,6 +1716,29 @@ export function AdminFormBuilderTab({
                                 RSVP Only
                               </span>
                             )}
+                          </td>
+                        )}
+                        {existingForm.payment?.enabled && (
+                          <td className="px-5 py-3">
+                            <button
+                              type="button"
+                              onClick={() => void setSubmissionPaid(sub.id, !sub.isPaid)}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                                sub.isPaid
+                                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100'
+                              }`}
+                              title="Click to toggle Paid / Unpaid"
+                            >
+                              {sub.isPaid ? (
+                                <>
+                                  <Check className="h-3 w-3" />
+                                  Paid
+                                </>
+                              ) : (
+                                'Unpaid'
+                              )}
+                            </button>
                           </td>
                         )}
                         {existingForm.fields.map((f) => {

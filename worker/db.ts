@@ -16,6 +16,8 @@ import {
   type SchoolYear,
   type SignUpForm,
   type SignUpSubmission,
+  type VenmoHandleRecord,
+  type VenmoPaymentConfig,
   type VolunteerSlot,
 } from '../src/types';
 
@@ -54,6 +56,7 @@ export interface SignUpFormRow {
   deadline: string | null;
   slots_json: string;
   fields_json: string;
+  payment_json?: string | null;
   created_at: string;
 }
 
@@ -65,7 +68,16 @@ export interface SubmissionRow {
   respondent_name: string;
   respondent_email: string;
   responses_json: string;
+  is_paid?: number;
+  paid_at?: string | null;
   submitted_at: string;
+}
+
+export interface VenmoHandleRow {
+  handle: string;
+  recipient_name: string;
+  last4_digits: string;
+  last_used_at: string;
 }
 
 export interface TransactionRow {
@@ -168,6 +180,9 @@ export function mapCategoryRow(row: CategoryRow): EventCategoryItem {
 }
 
 export function mapFormRow(row: SignUpFormRow): SignUpForm {
+  const payment = row.payment_json
+    ? safeParse<VenmoPaymentConfig | undefined>(row.payment_json, undefined)
+    : undefined;
   return {
     id: row.id,
     eventId: row.event_id,
@@ -177,6 +192,7 @@ export function mapFormRow(row: SignUpFormRow): SignUpForm {
     deadline: row.deadline ?? undefined,
     slots: safeParse<VolunteerSlot[]>(row.slots_json, []),
     fields: safeParse<FormField[]>(row.fields_json, []),
+    payment: payment && payment.enabled ? payment : undefined,
     createdAt: row.created_at,
   };
 }
@@ -190,8 +206,70 @@ export function mapSubmissionRow(row: SubmissionRow, includePrivate: boolean): S
     respondentName: includePrivate ? row.respondent_name : '',
     respondentEmail: includePrivate ? row.respondent_email : '',
     responses: includePrivate ? safeParse<Record<string, string | boolean>>(row.responses_json, {}) : {},
+    isPaid: includePrivate ? Boolean(row.is_paid) : undefined,
+    paidAt: includePrivate && row.paid_at ? row.paid_at : undefined,
     submittedAt: row.submitted_at,
   };
+}
+
+export function mapVenmoHandleRow(row: VenmoHandleRow): VenmoHandleRecord {
+  return {
+    handle: row.handle,
+    recipientName: row.recipient_name || undefined,
+    last4Digits: row.last4_digits || undefined,
+    lastUsedAt: row.last_used_at,
+  };
+}
+
+export async function getRecentVenmoHandles(db: D1Database): Promise<VenmoHandleRecord[]> {
+  try {
+    const { results } = await db
+      .prepare('SELECT handle, recipient_name, last4_digits, last_used_at FROM venmo_handles ORDER BY last_used_at DESC LIMIT 12')
+      .all<VenmoHandleRow>();
+    if (results && results.length > 0) {
+      return results.map(mapVenmoHandleRow);
+    }
+  } catch {
+    // Table may not exist yet in older local DBs
+  }
+  return [
+    {
+      handle: '@TCPCk5',
+      recipientName: 'TCPC K5',
+      lastUsedAt: new Date().toISOString(),
+    },
+  ];
+}
+
+export async function recordRecentVenmoHandle(
+  db: D1Database,
+  handle: string,
+  recipientName?: string,
+  last4Digits?: string
+): Promise<void> {
+  const clean = handle.trim().replace(/^@+/, '');
+  if (!clean) return;
+  const normalized = `@${clean}`;
+  try {
+    await db
+      .prepare(
+        `INSERT INTO venmo_handles (handle, recipient_name, last4_digits, last_used_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(handle) DO UPDATE SET
+           recipient_name = CASE WHEN excluded.recipient_name != '' THEN excluded.recipient_name ELSE venmo_handles.recipient_name END,
+           last4_digits = CASE WHEN excluded.last4_digits != '' THEN excluded.last4_digits ELSE venmo_handles.last4_digits END,
+           last_used_at = excluded.last_used_at`
+      )
+      .bind(
+        normalized,
+        recipientName?.trim() ?? '',
+        last4Digits?.trim() ?? '',
+        new Date().toISOString()
+      )
+      .run();
+  } catch {
+    // Non-blocking
+  }
 }
 
 export function mapTransactionRow(row: TransactionRow): FinanceTransaction {

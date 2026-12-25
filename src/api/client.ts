@@ -10,6 +10,7 @@ import type {
   SchoolYear,
   SignUpForm,
   SignUpSubmission,
+  VenmoHandleRecord,
 } from '../types';
 
 const TOKEN_STORAGE_KEY = 'tcpc_k5_admin_token';
@@ -82,6 +83,7 @@ export interface BootstrapResponse {
   transactions: FinanceTransaction[];
   schoolYears: SchoolYear[];
   financeSettings: FinanceSettings;
+  recentVenmoHandles?: VenmoHandleRecord[];
   isAdmin: boolean;
   currentAdminUser: AdminUser | null;
   isDevEnvironment: boolean;
@@ -230,6 +232,13 @@ export const ptaApi = {
 
   getAdminSubmissions: () =>
     request<SignUpSubmission[]>('/api/admin/submissions', { method: 'GET' }, true),
+
+  setSubmissionPaid: (id: string, isPaid: boolean) =>
+    request<SignUpSubmission>(
+      `/api/admin/submissions/${encodeURIComponent(id)}/paid`,
+      { method: 'PUT', body: JSON.stringify({ isPaid }) },
+      true
+    ),
 
   deleteSubmission: (id: string) =>
     request<{ ok: boolean }>(
