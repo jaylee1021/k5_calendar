@@ -3,8 +3,11 @@ import { Check, Copy, ExternalLink, QrCode, Smartphone } from 'lucide-react';
 import type { VenmoPaymentConfig } from '../types';
 import { formatCurrency } from '../utils/format';
 import {
-  buildVenmoPayUrl,
+  buildVenmoAppUrl,
+  buildVenmoUniversalUrl,
+  buildVenmoWebPayUrl,
   generateQrDataUrl,
+  isMobileDevice,
   normalizeVenmoHandle,
 } from '../utils/venmo';
 
@@ -24,10 +27,17 @@ export function VenmoPaymentCard({
   const [autoQrUrl, setAutoQrUrl] = useState<string>('');
   const [copiedHandle, setCopiedHandle] = useState(false);
 
+  const isMobile = isMobileDevice();
   const normalizedHandle = normalizeVenmoHandle(payment.venmoHandle);
   const baseMemo = payment.memo?.trim() || eventTitle;
   const effectiveMemo = payerName?.trim() ? `${baseMemo} — ${payerName.trim()}` : baseMemo;
-  const venmoPayUrl = buildVenmoPayUrl({
+  const venmoAppUrl = buildVenmoAppUrl({
+    handle: normalizedHandle,
+    amount: payment.amount,
+    note: effectiveMemo,
+  });
+  const venmoUniversalUrl = buildVenmoUniversalUrl(normalizedHandle);
+  const venmoWebPayUrl = buildVenmoWebPayUrl({
     handle: normalizedHandle,
     amount: payment.amount,
     note: effectiveMemo,
@@ -35,11 +45,11 @@ export function VenmoPaymentCard({
 
   useEffect(() => {
     let cancelled = false;
-    if (payment.customQrDataUrl || !venmoPayUrl) {
+    if (payment.customQrDataUrl || !venmoUniversalUrl) {
       setAutoQrUrl('');
       return;
     }
-    void generateQrDataUrl(venmoPayUrl)
+    void generateQrDataUrl(venmoUniversalUrl)
       .then((url) => {
         if (!cancelled) setAutoQrUrl(url);
       })
@@ -49,7 +59,7 @@ export function VenmoPaymentCard({
     return () => {
       cancelled = true;
     };
-  }, [venmoPayUrl, payment.customQrDataUrl]);
+  }, [venmoUniversalUrl, payment.customQrDataUrl]);
 
   const qrImageSrc = payment.customQrDataUrl || autoQrUrl;
 
@@ -132,11 +142,10 @@ export function VenmoPaymentCard({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
             <a
-              href={venmoPayUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={isMobile ? venmoAppUrl : venmoWebPayUrl}
+              {...(isMobile ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#008CFF] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#0074D4]"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -144,6 +153,16 @@ export function VenmoPaymentCard({
                 ? `Pay ${formatCurrency(payment.amount)} on Venmo`
                 : 'Open Venmo to Pay'}
             </a>
+            {isMobile && (
+              <a
+                href={venmoUniversalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-[#0070CC] underline-offset-2 hover:underline"
+              >
+                Open in browser
+              </a>
+            )}
           </div>
 
           <p className="text-[11px] text-slate-500">

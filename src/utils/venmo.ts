@@ -23,25 +23,66 @@ export function stripVenmoAt(handle: string): string {
 }
 
 /**
- * Builds a universal Venmo payment link that works on both mobile (opens Venmo app)
- * and desktop browsers, pre-filling recipient, optional amount, and optional memo.
+ * Builds the native Venmo app deep link (`venmo://paycharge?...`) for iOS & Android.
+ * Uses `%20` encoding (not `+`) so notes display cleanly inside the Venmo mobile app.
  */
-export function buildVenmoPayUrl(opts: {
+export function buildVenmoAppUrl(opts: {
   handle: string;
   amount?: number;
   note?: string;
 }): string {
   const username = stripVenmoAt(opts.handle);
   if (!username) return '';
-  const params = new URLSearchParams();
-  params.set('txn', 'pay');
+  const parts: string[] = [
+    'txn=pay',
+    `recipients=${encodeURIComponent(username)}`,
+  ];
   if (typeof opts.amount === 'number' && opts.amount > 0) {
-    params.set('amount', opts.amount.toFixed(2));
+    parts.push(`amount=${encodeURIComponent(opts.amount.toFixed(2))}`);
   }
   if (opts.note?.trim()) {
-    params.set('note', opts.note.trim());
+    parts.push(`note=${encodeURIComponent(opts.note.trim())}`);
   }
-  return `https://venmo.com/${encodeURIComponent(username)}?${params.toString()}`;
+  return `venmo://paycharge?${parts.join('&')}`;
+}
+
+/**
+ * Builds Venmo's official Universal Link (`https://venmo.com/u/<username>`),
+ * which iPhone/Android cameras and Venmo's in-app scanner open directly in the Venmo app.
+ */
+export function buildVenmoUniversalUrl(handle: string): string {
+  const username = stripVenmoAt(handle);
+  if (!username) return '';
+  return `https://venmo.com/u/${encodeURIComponent(username)}`;
+}
+
+/**
+ * Builds Venmo's web payment URL for desktop browsers (or mobile fallback when app isn't installed).
+ */
+export function buildVenmoWebPayUrl(opts: {
+  handle: string;
+  amount?: number;
+  note?: string;
+}): string {
+  const username = stripVenmoAt(opts.handle);
+  if (!username) return '';
+  const parts: string[] = [
+    'audience=private',
+    `recipients=${encodeURIComponent(`,${username}`)}`,
+    'txn=pay',
+  ];
+  if (typeof opts.amount === 'number' && opts.amount > 0) {
+    parts.push(`amount=${encodeURIComponent(opts.amount.toFixed(2))}`);
+  }
+  if (opts.note?.trim()) {
+    parts.push(`note=${encodeURIComponent(opts.note.trim())}`);
+  }
+  return `https://account.venmo.com/pay?${parts.join('&')}`;
+}
+
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 }
 
 /**
