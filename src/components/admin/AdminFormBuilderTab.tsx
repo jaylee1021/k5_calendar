@@ -161,7 +161,12 @@ export function AdminFormBuilderTab({
   const [slots, setSlots] = useState<VolunteerSlot[]>([]);
   const [fields, setFields] = useState<FormField[]>([]);
   const [showPreview, setShowPreview] = useState(false);
-  const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [savedBanner, setSavedBanner] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [submissionSlotFilter, setSubmissionSlotFilter] = useState<string>('all');
   const [submissionPaidFilter, setSubmissionPaidFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
 
@@ -519,10 +524,14 @@ export function AdminFormBuilderTab({
         : undefined;
 
     if (paymentEnabled && !normalizedHandle) {
-      setSavedBanner('Please enter a Venmo handle (e.g., @TCPCk5) or uncheck Venmo Payment.');
+      setSavedBanner({
+        type: 'error',
+        message: 'Please enter a Venmo handle (e.g., @TCPCk5) or uncheck Venmo Payment.',
+      });
       return;
     }
 
+    setIsSaving(true);
     try {
       const wasExisting = Boolean(existingForm);
       await saveSignUpForm({
@@ -541,14 +550,23 @@ export function AdminFormBuilderTab({
         setBuilderMode('edit');
       }
 
-      setSavedBanner(
-        wasExisting
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 2500);
+
+      setSavedBanner({
+        type: 'success',
+        message: wasExisting
           ? `Saved changes to "${title.trim()}". Parents can view it immediately on the Event Sign-Up page.`
-          : `Published "${title.trim()}"! It is now live on the Event Calendar and Event Sign-Up page.`
-      );
+          : `Published "${title.trim()}"! It is now live on the Event Calendar and Event Sign-Up page.`,
+      });
       setTimeout(() => setSavedBanner(null), 5000);
     } catch (err) {
-      setSavedBanner(err instanceof Error ? err.message : 'Unable to save form.');
+      setSavedBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Unable to save form.',
+      });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -560,7 +578,8 @@ export function AdminFormBuilderTab({
       )
     ) {
       await deleteSignUpForm(existingForm.id);
-      setSavedBanner('Sign-up form removed.');
+      setSavedBanner({ type: 'success', message: 'Sign-up form removed.' });
+      setTimeout(() => setSavedBanner(null), 4000);
     }
   };
 
@@ -792,13 +811,6 @@ export function AdminFormBuilderTab({
           )}
         </div>
       </div>
-
-      {savedBanner && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-          {savedBanner}
-        </div>
-      )}
 
       {selectedEvent && (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -1418,29 +1430,76 @@ export function AdminFormBuilderTab({
             )}
           </div>
 
-          {/* Save Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E2D8] bg-[#FAF8F4] px-6 py-4">
-            {existingForm ? (
-              <button
-                type="button"
-                onClick={handleDeleteForm}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+          {/* Save Bar (with inline confirmation right next to the Save button) */}
+          <div className="space-y-3 rounded-2xl border border-[#E7E2D8] bg-[#FAF8F4] px-6 py-4">
+            {savedBanner && (
+              <div
+                className={`flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                  savedBanner.type === 'error'
+                    ? 'border-rose-200 bg-rose-50 text-rose-900'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                }`}
               >
-                <Trash2 className="h-4 w-4" />
-                Delete Form
-              </button>
-            ) : (
-              <span className="text-xs text-slate-500">
-                Publishing makes this form live on the Event Sign-Up page.
-              </span>
+                <span className="flex items-center gap-2">
+                  <CheckCircle2
+                    className={`h-4 w-4 shrink-0 ${
+                      savedBanner.type === 'error' ? 'text-rose-600' : 'text-emerald-600'
+                    }`}
+                  />
+                  {savedBanner.message}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSavedBanner(null)}
+                  className="shrink-0 opacity-60 hover:opacity-100"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             )}
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-brand-800"
-            >
-              <ClipboardCheck className="h-4 w-4" />
-              {existingForm ? 'Save Sign-Up Form' : 'Publish Sign-Up Form'}
-            </button>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {existingForm ? (
+                <button
+                  type="button"
+                  onClick={handleDeleteForm}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete Form
+                </button>
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Publishing makes this form live on the Event Sign-Up page.
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={isSaving}
+                className={`inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold text-white shadow-xs transition disabled:opacity-60 ${
+                  justSaved
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-brand-700 hover:bg-brand-800'
+                }`}
+              >
+                {justSaved ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" />
+                    Saved!
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCheck className="h-4 w-4" />
+                    {isSaving
+                      ? 'Saving...'
+                      : existingForm
+                      ? 'Save Sign-Up Form'
+                      : 'Publish Sign-Up Form'}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
 
@@ -1766,6 +1825,34 @@ export function AdminFormBuilderTab({
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Floating Bottom Toast (always visible regardless of scroll position) */}
+      {savedBanner && (
+        <div className="fixed bottom-5 left-4 right-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-6 sm:mx-0"
+          style={{
+            backgroundColor: savedBanner.type === 'error' ? '#fff1f2' : '#062245',
+            borderColor: savedBanner.type === 'error' ? '#fecdd3' : '#114c94',
+            color: savedBanner.type === 'error' ? '#881337' : '#ffffff',
+          }}
+        >
+          <span className="flex items-center gap-2">
+            <CheckCircle2
+              className={`h-4 w-4 shrink-0 ${
+                savedBanner.type === 'error' ? 'text-rose-600' : 'text-gold-400'
+              }`}
+            />
+            <span>{savedBanner.message}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSavedBanner(null)}
+            className="shrink-0 opacity-75 hover:opacity-100"
+            aria-label="Dismiss toast"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
     </div>
