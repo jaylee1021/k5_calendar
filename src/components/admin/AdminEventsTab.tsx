@@ -94,10 +94,12 @@ export function AdminEventsTab({
 
   // Add / Edit Category modal state
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [closeCategoryModalOnAdd, setCloseCategoryModalOnAdd] = useState(false);
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryColorId, setNewCategoryColorId] = useState(CATEGORY_COLOR_PRESETS[0].id);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [categoryNotice, setCategoryNotice] = useState<string | null>(null);
 
   // Scheduled events filter & pagination state
   const EVENTS_PER_PAGE = 10;
@@ -335,15 +337,17 @@ export function AdminEventsTab({
     }
   };
 
-  const openCategoryModal = () => {
+  const openCategoryModal = (closeOnAdd = false) => {
+    setCloseCategoryModalOnAdd(closeOnAdd);
     setEditingCategoryId(null);
     setNewCategoryName('');
     setNewCategoryColorId(CATEGORY_COLOR_PRESETS[0].id);
     setCategoryError(null);
+    setCategoryNotice(null);
     setIsCategoryModalOpen(true);
   };
 
-  const openEditCategoryModal = (cat: EventCategoryItem) => {
+  const selectCategoryForEdit = (cat: EventCategoryItem) => {
     const matchedPreset =
       CATEGORY_COLOR_PRESETS.find((p) => p.dot === cat.dot || p.bg === cat.bg) ??
       CATEGORY_COLOR_PRESETS[0];
@@ -351,12 +355,12 @@ export function AdminEventsTab({
     setNewCategoryName(cat.label);
     setNewCategoryColorId(matchedPreset.id);
     setCategoryError(null);
-    setIsCategoryModalOpen(true);
+    setCategoryNotice(null);
   };
 
   const handleCategorySelectChange = (value: string) => {
     if (value === ADD_NEW_CATEGORY_VALUE) {
-      openCategoryModal();
+      openCategoryModal(true);
       return;
     }
     setFormState({ ...formState, category: value });
@@ -384,14 +388,22 @@ export function AdminEventsTab({
           trimmed,
           newCategoryColorId
         );
-        setIsCategoryModalOpen(false);
         setEditingCategoryId(null);
+        setNewCategoryName('');
+        setNewCategoryColorId(CATEGORY_COLOR_PRESETS[0].id);
+        setCategoryNotice(`Updated "${updated.label}".`);
         setToast(`Updated category "${updated.label}".`);
         setTimeout(() => setToast(null), 3500);
       } else {
         const created = await addEventCategory(trimmed, newCategoryColorId);
-        setFormState((prev) => ({ ...prev, category: created.id }));
-        setIsCategoryModalOpen(false);
+        setNewCategoryName('');
+        setNewCategoryColorId(CATEGORY_COLOR_PRESETS[0].id);
+        if (closeCategoryModalOnAdd) {
+          setFormState((prev) => ({ ...prev, category: created.id }));
+          setIsCategoryModalOpen(false);
+        } else {
+          setCategoryNotice(`Added "${created.label}".`);
+        }
         setToast(`Added new category "${created.label}".`);
         setTimeout(() => setToast(null), 3500);
       }
@@ -402,8 +414,7 @@ export function AdminEventsTab({
 
   const handleDeleteCategory = async (catId: string, label: string) => {
     if (eventCategories.length <= 1) {
-      setToast('At least one event category must remain.');
-      setTimeout(() => setToast(null), 3500);
+      setCategoryError('At least one event category must remain.');
       return;
     }
 
@@ -425,11 +436,15 @@ export function AdminEventsTab({
       if (categoryFilter === catId) {
         setCategoryFilter('all');
       }
+      if (editingCategoryId === catId) {
+        setEditingCategoryId(null);
+        setNewCategoryName('');
+      }
+      setCategoryNotice(`Removed "${label}".`);
       setToast(`Removed category "${label}".`);
       setTimeout(() => setToast(null), 3500);
     } catch (err) {
-      setToast(err instanceof Error ? err.message : 'Unable to remove category.');
-      setTimeout(() => setToast(null), 4000);
+      setCategoryError(err instanceof Error ? err.message : 'Unable to remove category.');
     }
   };
 
@@ -886,71 +901,22 @@ export function AdminEventsTab({
         </div>
       </div>
 
-      {/* Right Column: Manage Categories + Scheduled Events */}
-      <div className="space-y-6 lg:col-span-7">
-        {/* Manage Event Categories Card */}
-        <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-                <Tag className="h-4 w-4 text-brand-700" />
-                Event Categories ({eventCategories.length})
-              </h2>
-              <p className="text-xs text-slate-500">
-                Add, edit, or remove event categories shown on the calendar and event form.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={openCategoryModal}
-              className="inline-flex items-center gap-1 rounded-xl bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Category
-            </button>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {eventCategories.map((cat) => {
-              const count = events.filter((e) => e.category === cat.id).length;
-              const isOnlyOne = eventCategories.length <= 1;
-              return (
-                <div
-                  key={cat.id}
-                  className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-3 pr-1.5 text-xs font-semibold ${cat.bg} ${cat.text} ${cat.border}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${cat.dot}`} />
-                  <span>{cat.label}</span>
-                  <span className="rounded-full bg-white/70 px-1.5 py-0.2 text-[10px] font-bold opacity-80">
-                    {count}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openEditCategoryModal(cat)}
-                    className="ml-0.5 rounded-full p-0.5 transition hover:bg-black/10"
-                    title={`Edit ${cat.label}`}
-                    aria-label={`Edit ${cat.label}`}
-                  >
-                    <Edit3 className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isOnlyOne}
-                    onClick={() => void handleDeleteCategory(cat.id, cat.label)}
-                    className="rounded-full p-0.5 transition hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-30"
-                    title={
-                      isOnlyOne
-                        ? 'At least one category must remain'
-                        : `Remove ${cat.label}`
-                    }
-                    aria-label={`Remove ${cat.label}`}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+      {/* Right Column: Compact Event Categories Bar + Scheduled Events */}
+      <div className="space-y-4 lg:col-span-7">
+        {/* Compact Event Categories Bar */}
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E7E2D8] bg-white px-5 py-3.5 shadow-xs">
+          <h2 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+            <Tag className="h-4 w-4 text-brand-700" />
+            Event Categories ({eventCategories.length})
+          </h2>
+          <button
+            type="button"
+            onClick={() => openCategoryModal(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-slate-800 transition hover:bg-[#EFEAE0]"
+          >
+            <Edit3 className="h-3.5 w-3.5 text-brand-700" />
+            Edit
+          </button>
         </div>
 
         {/* Existing Events List */}
@@ -1268,7 +1234,7 @@ export function AdminEventsTab({
         </div>
       </div>
 
-      {/* Add / Edit Category Modal */}
+      {/* Manage Event Categories Modal (List, Add, Edit, Remove) */}
       {isCategoryModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
@@ -1278,16 +1244,16 @@ export function AdminEventsTab({
           aria-labelledby="add-category-modal-title"
         >
           <div
-            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-5 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-5 py-4">
               <h3
                 id="add-category-modal-title"
                 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900"
               >
                 <Tag className="h-4 w-4 text-brand-700" />
-                {editingCategoryId ? 'Edit Event Category' : 'Add New Event Category'}
+                Manage Event Categories ({eventCategories.length})
               </h3>
               <button
                 type="button"
@@ -1299,100 +1265,190 @@ export function AdminEventsTab({
               </button>
             </div>
 
-            <form onSubmit={handleSaveCategory} className="space-y-4 p-5">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Category Name <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  required
-                  value={newCategoryName}
-                  onChange={(e) => {
-                    setNewCategoryName(e.target.value);
-                    setCategoryError(null);
-                  }}
-                  placeholder="e.g., Field Trip, Sports Day, Art Show"
-                  className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
-                />
-              </div>
+            <div className="space-y-5 overflow-y-auto p-5">
+              {categoryNotice && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  {categoryNotice}
+                </div>
+              )}
 
+              {/* Existing Categories List */}
               <div>
-                <label className="mb-2 block text-xs font-semibold text-slate-700">
-                  Badge Color
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {CATEGORY_COLOR_PRESETS.map((preset) => {
-                    const isSelected = preset.id === newCategoryColorId;
+                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Current Categories
+                </div>
+                <div className="divide-y divide-[#EFEAE0] overflow-hidden rounded-xl border border-[#E7E2D8]">
+                  {eventCategories.map((cat) => {
+                    const count = events.filter((e) => e.category === cat.id).length;
+                    const isOnlyOne = eventCategories.length <= 1;
+                    const isBeingEdited = editingCategoryId === cat.id;
                     return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => setNewCategoryColorId(preset.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
-                          isSelected
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : `${preset.bg} ${preset.text} ${preset.border} hover:opacity-85`
+                      <div
+                        key={cat.id}
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
+                          isBeingEdited ? 'bg-brand-50/60' : 'bg-white'
                         }`}
                       >
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            isSelected ? 'bg-white' : preset.dot
-                          }`}
-                        />
-                        {preset.name}
-                      </button>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${cat.bg} ${cat.text} ${cat.border}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${cat.dot}`} />
+                            {cat.label}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {count} {count === 1 ? 'event' : 'events'}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => selectCategoryForEdit(cat)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                              isBeingEdited
+                                ? 'border-brand-600 bg-brand-700 text-white'
+                                : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#FAF8F4]'
+                            }`}
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isOnlyOne}
+                            onClick={() => void handleDeleteCategory(cat.id, cat.label)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            title={
+                              isOnlyOne
+                                ? 'At least one category must remain'
+                                : `Remove ${cat.label}`
+                            }
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Remove
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Live Badge Preview */}
-              <div className="rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] px-4 py-3">
-                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Calendar Badge Preview
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${selectedColorPreset.bg} ${selectedColorPreset.text} ${selectedColorPreset.border}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${selectedColorPreset.dot}`} />
-                  {newCategoryName.trim() || 'New Category'}
-                </span>
-              </div>
-
-              {categoryError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
-                  {categoryError}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 border-t border-[#EFEAE0] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setIsCategoryModalOpen(false)}
-                  className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-[#EFEAE0]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-800"
-                >
-                  {editingCategoryId ? (
-                    <>
-                      <Edit3 className="h-3.5 w-3.5" />
-                      Save Changes
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Category
-                    </>
+              {/* Add / Edit Category Form */}
+              <form
+                onSubmit={handleSaveCategory}
+                className="space-y-4 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    {editingCategoryId ? 'Edit Category' : 'Add New Category'}
+                  </span>
+                  {editingCategoryId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCategoryId(null);
+                        setNewCategoryName('');
+                        setNewCategoryColorId(CATEGORY_COLOR_PRESETS[0].id);
+                        setCategoryError(null);
+                      }}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      Cancel edit
+                    </button>
                   )}
-                </button>
-              </div>
-            </form>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Category Name <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newCategoryName}
+                    onChange={(e) => {
+                      setNewCategoryName(e.target.value);
+                      setCategoryError(null);
+                    }}
+                    placeholder="e.g., Field Trip, Sports Day, Art Show"
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-slate-700">
+                    Badge Color
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CATEGORY_COLOR_PRESETS.map((preset) => {
+                      const isSelected = preset.id === newCategoryColorId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setNewCategoryColorId(preset.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                            isSelected
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : `${preset.bg} ${preset.text} ${preset.border} hover:opacity-85`
+                          }`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              isSelected ? 'bg-white' : preset.dot
+                            }`}
+                          />
+                          {preset.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${selectedColorPreset.bg} ${selectedColorPreset.text} ${selectedColorPreset.border}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${selectedColorPreset.dot}`} />
+                    {newCategoryName.trim() || 'Badge Preview'}
+                  </span>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-800"
+                  >
+                    {editingCategoryId ? (
+                      <>
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Save Changes
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Category
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {categoryError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                    {categoryError}
+                  </div>
+                )}
+              </form>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end border-t border-[#EFEAE0] bg-[#FAF8F4] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="rounded-xl bg-brand-900 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}
