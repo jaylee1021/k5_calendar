@@ -21,6 +21,7 @@ import {
   CATEGORY_COLOR_PRESETS,
   DEFAULT_EVENT_CATEGORIES,
   DEFAULT_FINANCE_CATEGORIES,
+  DEFAULT_PAYMENT_METHODS,
   FALLBACK_CATEGORY_META,
   type AdminUser,
   type AuditLogEntry,
@@ -29,6 +30,7 @@ import {
   type FinanceCategoryItem,
   type FinanceSettings,
   type FinanceTransaction,
+  type PaymentMethodItem,
   type PTAEvent,
   type SchoolYear,
   type SignUpForm,
@@ -43,6 +45,7 @@ interface PTAStoreState {
   events: PTAEvent[];
   eventCategories: EventCategoryItem[];
   financeCategories: FinanceCategoryItem[];
+  paymentMethods: PaymentMethodItem[];
   signUpForms: SignUpForm[];
   submissions: SignUpSubmission[];
   transactions: FinanceTransaction[];
@@ -101,10 +104,13 @@ interface PTAContextValue extends PTAStoreState {
   deleteSubmission: (id: string) => Promise<void>;
   refreshAdminSubmissions: () => Promise<void>;
 
-  // Finance Categories CRUD
+  // Finance Categories & Payment Methods CRUD
   addFinanceCategory: (name: string) => Promise<FinanceCategoryItem>;
   updateFinanceCategory: (id: string, name: string) => Promise<FinanceCategoryItem>;
   deleteFinanceCategory: (id: string) => Promise<void>;
+  addPaymentMethod: (name: string) => Promise<PaymentMethodItem>;
+  updatePaymentMethod: (id: string, name: string) => Promise<PaymentMethodItem>;
+  deletePaymentMethod: (id: string) => Promise<void>;
 
   // Finance & School Years CRUD
   currentSchoolYear: SchoolYear;
@@ -138,6 +144,7 @@ const defaultState: PTAStoreState = {
   events: SEED_EVENTS,
   eventCategories: DEFAULT_EVENT_CATEGORIES,
   financeCategories: DEFAULT_FINANCE_CATEGORIES,
+  paymentMethods: DEFAULT_PAYMENT_METHODS,
   signUpForms: SEED_SIGNUP_FORMS,
   submissions: SEED_SUBMISSIONS,
   transactions: SEED_TRANSACTIONS,
@@ -171,6 +178,10 @@ function loadLocalState(): PTAStoreState {
         parsed.financeCategories && parsed.financeCategories.length > 0
           ? parsed.financeCategories
           : DEFAULT_FINANCE_CATEGORIES,
+      paymentMethods:
+        parsed.paymentMethods && parsed.paymentMethods.length > 0
+          ? parsed.paymentMethods
+          : DEFAULT_PAYMENT_METHODS,
       signUpForms: parsed.signUpForms ?? SEED_SIGNUP_FORMS,
       submissions: parsed.submissions ?? SEED_SUBMISSIONS,
       transactions,
@@ -222,6 +233,10 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
           data.financeCategories && data.financeCategories.length > 0
             ? data.financeCategories
             : DEFAULT_FINANCE_CATEGORIES,
+        paymentMethods:
+          data.paymentMethods && data.paymentMethods.length > 0
+            ? data.paymentMethods
+            : DEFAULT_PAYMENT_METHODS,
         signUpForms: data.signUpForms,
         submissions: data.submissions,
         transactions: data.transactions,
@@ -885,6 +900,96 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const addPaymentMethod: PTAContextValue['addPaymentMethod'] = async (name) => {
+    const trimmed = name.trim();
+    if (backendMode === 'api') {
+      try {
+        const created = await ptaApi.createPaymentMethod(trimmed);
+        setState((prev) => ({
+          ...prev,
+          paymentMethods: prev.paymentMethods.some((m) => m.id === created.id)
+            ? prev.paymentMethods
+            : [...prev.paymentMethods, created],
+        }));
+        return created;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    const dup = state.paymentMethods.find(
+      (m) => m.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (dup) return dup;
+    const baseSlug =
+      trimmed
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'payment-method';
+    let id = baseSlug;
+    let counter = 2;
+    while (state.paymentMethods.some((m) => m.id === id)) {
+      id = `${baseSlug}-${counter++}`;
+    }
+    const created: PaymentMethodItem = { id, name: trimmed };
+    setState((prev) => ({
+      ...prev,
+      paymentMethods: [...prev.paymentMethods, created],
+    }));
+    return created;
+  };
+
+  const updatePaymentMethod: PTAContextValue['updatePaymentMethod'] = async (id, name) => {
+    const trimmed = name.trim();
+    const existing = state.paymentMethods.find((m) => m.id === id);
+    const oldName = existing?.name;
+
+    const applyRenameToState = (updated: PaymentMethodItem, prevName?: string) => {
+      setState((prev) => ({
+        ...prev,
+        paymentMethods: prev.paymentMethods.map((m) => (m.id === id ? updated : m)),
+        transactions:
+          prevName && prevName !== updated.name
+            ? prev.transactions.map((t) =>
+                t.paymentMethod === prevName ? { ...t, paymentMethod: updated.name } : t
+              )
+            : prev.transactions,
+      }));
+    };
+
+    if (backendMode === 'api') {
+      try {
+        const res = await ptaApi.updatePaymentMethod(id, trimmed);
+        const updated: PaymentMethodItem = { id: res.id, name: res.name };
+        applyRenameToState(updated, res.previousName ?? oldName);
+        return updated;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    const updated: PaymentMethodItem = { id, name: trimmed };
+    applyRenameToState(updated, oldName);
+    return updated;
+  };
+
+  const deletePaymentMethod: PTAContextValue['deletePaymentMethod'] = async (id) => {
+    if (state.paymentMethods.length <= 1) {
+      throw new Error('At least one payment method must remain.');
+    }
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deletePaymentMethod(id);
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      paymentMethods: prev.paymentMethods.filter((m) => m.id !== id),
+    }));
+  };
+
   const addTransaction: PTAContextValue['addTransaction'] = async (txnData) => {
     if (backendMode === 'api') {
       try {
@@ -1122,6 +1227,9 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         addFinanceCategory,
         updateFinanceCategory,
         deleteFinanceCategory,
+        addPaymentMethod,
+        updatePaymentMethod,
+        deletePaymentMethod,
         addTransaction,
         updateTransaction,
         deleteTransaction,

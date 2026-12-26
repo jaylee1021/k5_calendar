@@ -7,6 +7,7 @@ import type {
   FinanceCategoryItem,
   FinanceSettings,
   FinanceTransaction,
+  PaymentMethodItem,
   PTAEvent,
   SchoolYear,
   SignUpForm,
@@ -80,6 +81,7 @@ export interface BootstrapResponse {
   events: PTAEvent[];
   eventCategories: EventCategoryItem[];
   financeCategories?: FinanceCategoryItem[];
+  paymentMethods?: PaymentMethodItem[];
   signUpForms: SignUpForm[];
   submissions: SignUpSubmission[];
   transactions: FinanceTransaction[];
@@ -235,6 +237,27 @@ export const ptaApi = {
   deleteFinanceCategory: (id: string) =>
     request<{ ok: boolean }>(
       `/api/admin/finance-categories/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
+  createPaymentMethod: (name: string) =>
+    request<PaymentMethodItem>(
+      '/api/admin/payment-methods',
+      { method: 'POST', body: JSON.stringify({ name }) },
+      true
+    ),
+
+  updatePaymentMethod: (id: string, name: string) =>
+    request<PaymentMethodItem & { previousName?: string }>(
+      `/api/admin/payment-methods/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify({ name }) },
+      true
+    ),
+
+  deletePaymentMethod: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/payment-methods/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       true
     ),

@@ -138,12 +138,21 @@ export const DEFAULT_FINANCE_CATEGORIES: FinanceCategoryItem[] = [
   { id: 'operations-supplies', name: 'Operations & Supplies' },
 ];
 
-export type PaymentMethod =
-  | 'Check'
-  | 'Card / Square'
-  | 'Cash'
-  | 'Bank Transfer'
-  | 'Online Portal';
+export type PaymentMethod = string;
+
+export interface PaymentMethodItem {
+  id: string;
+  name: string;
+}
+
+export const DEFAULT_PAYMENT_METHODS: PaymentMethodItem[] = [
+  { id: 'card-square', name: 'Card / Square' },
+  { id: 'venmo', name: 'Venmo' },
+  { id: 'check', name: 'Check' },
+  { id: 'online-portal', name: 'Online Portal' },
+  { id: 'cash', name: 'Cash' },
+  { id: 'bank-transfer', name: 'Bank Transfer' },
+];
 
 export interface FinanceTransaction {
   id: string;

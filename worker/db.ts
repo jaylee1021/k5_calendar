@@ -1,6 +1,7 @@
 import {
   DEFAULT_EVENT_CATEGORIES,
   DEFAULT_FINANCE_CATEGORIES,
+  DEFAULT_PAYMENT_METHODS,
   type AdminRole,
   type AdminUser,
   type AuditEntityType,
@@ -14,6 +15,7 @@ import {
   type FormField,
   type GradeLevel,
   type PaymentMethod,
+  type PaymentMethodItem,
   type PTAEvent,
   type SchoolYear,
   type SignUpForm,
@@ -50,6 +52,12 @@ export interface CategoryRow {
 }
 
 export interface FinanceCategoryRow {
+  id: string;
+  name: string;
+  sort_order: number;
+}
+
+export interface PaymentMethodRow {
   id: string;
   name: string;
   sort_order: number;
@@ -441,5 +449,19 @@ export async function getAllFinanceCategories(db: D1Database): Promise<FinanceCa
     // Table may not exist yet on older local DBs
   }
   return DEFAULT_FINANCE_CATEGORIES;
+}
+
+export async function getAllPaymentMethods(db: D1Database): Promise<PaymentMethodItem[]> {
+  try {
+    const { results } = await db
+      .prepare('SELECT id, name, sort_order FROM payment_methods ORDER BY sort_order ASC, name ASC')
+      .all<PaymentMethodRow>();
+    if (results && results.length > 0) {
+      return results.map((r) => ({ id: r.id, name: r.name }));
+    }
+  } catch {
+    // Table may not exist yet on older local DBs
+  }
+  return DEFAULT_PAYMENT_METHODS;
 }
 

@@ -21,18 +21,12 @@ import {
   type FinanceTransaction,
   type FinanceType,
   type PaymentMethod,
+  type PaymentMethodItem,
 } from '../../types';
 import { formatCurrency, formatDateShort } from '../../utils/format';
 
-const PAYMENT_METHODS: PaymentMethod[] = [
-  'Card / Square',
-  'Check',
-  'Online Portal',
-  'Cash',
-  'Bank Transfer',
-];
-
 const MANAGE_FINANCE_CATEGORIES_VALUE = '__manage_finance_categories__';
+const MANAGE_PAYMENT_METHODS_VALUE = '__manage_payment_methods__';
 
 const emptyTxnForm = {
   type: 'income' as FinanceType,
@@ -74,9 +68,13 @@ export function AdminFinanceTab() {
     schoolYears,
     currentSchoolYear,
     financeCategories,
+    paymentMethods,
     addFinanceCategory,
     updateFinanceCategory,
     deleteFinanceCategory,
+    addPaymentMethod,
+    updatePaymentMethod,
+    deletePaymentMethod,
     addTransaction,
     updateTransaction,
     deleteTransaction,
@@ -97,6 +95,14 @@ export function AdminFinanceTab() {
   const [catNameInput, setCatNameInput] = useState('');
   const [catError, setCatError] = useState<string | null>(null);
   const [catNotice, setCatNotice] = useState<string | null>(null);
+
+  // Manage Payment Methods modal state
+  const [isMethodModalOpen, setIsMethodModalOpen] = useState(false);
+  const [closeMethodModalOnAdd, setCloseMethodModalOnAdd] = useState(false);
+  const [editingMethodId, setEditingMethodId] = useState<string | null>(null);
+  const [methodNameInput, setMethodNameInput] = useState('');
+  const [methodError, setMethodError] = useState<string | null>(null);
+  const [methodNotice, setMethodNotice] = useState<string | null>(null);
 
   // Rollover modal state
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
@@ -157,10 +163,11 @@ export function AdminFinanceTab() {
     setTxnForm({
       ...emptyTxnForm,
       category: financeCategories[0]?.name ?? emptyTxnForm.category,
+      paymentMethod: paymentMethods[0]?.name ?? emptyTxnForm.paymentMethod,
     });
   }, [activeYear.id]);
 
-  // Keep category selection valid if categories change
+  // Keep category & payment method selections valid if lists change
   useEffect(() => {
     if (
       financeCategories.length > 0 &&
@@ -170,6 +177,101 @@ export function AdminFinanceTab() {
       setTxnForm((prev) => ({ ...prev, category: financeCategories[0].name }));
     }
   }, [financeCategories, editingId, txnForm.category]);
+
+  useEffect(() => {
+    if (
+      paymentMethods.length > 0 &&
+      !editingId &&
+      !paymentMethods.some((m) => m.name === txnForm.paymentMethod)
+    ) {
+      setTxnForm((prev) => ({ ...prev, paymentMethod: paymentMethods[0].name }));
+    }
+  }, [paymentMethods, editingId, txnForm.paymentMethod]);
+
+  const openMethodModal = (closeOnAdd = false) => {
+    setCloseMethodModalOnAdd(closeOnAdd);
+    setEditingMethodId(null);
+    setMethodNameInput('');
+    setMethodError(null);
+    setMethodNotice(null);
+    setIsMethodModalOpen(true);
+  };
+
+  const handleSavePaymentMethod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = methodNameInput.trim();
+    if (!trimmed) {
+      setMethodError('Please enter a payment method name.');
+      return;
+    }
+    if (
+      paymentMethods.some(
+        (m) => m.id !== editingMethodId && m.name.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      setMethodError('A payment method with that name already exists.');
+      return;
+    }
+    try {
+      if (editingMethodId) {
+        const oldName = paymentMethods.find((m) => m.id === editingMethodId)?.name;
+        const updated = await updatePaymentMethod(editingMethodId, trimmed);
+        if (oldName && txnForm.paymentMethod === oldName) {
+          setTxnForm((prev) => ({ ...prev, paymentMethod: updated.name }));
+        }
+        setEditingMethodId(null);
+        setMethodNameInput('');
+        setMethodNotice(`Renamed to "${updated.name}".`);
+        showToast(`Renamed payment method to "${updated.name}".`);
+      } else {
+        const created = await addPaymentMethod(trimmed);
+        setMethodNameInput('');
+        if (closeMethodModalOnAdd) {
+          setTxnForm((prev) => ({ ...prev, paymentMethod: created.name }));
+          setIsMethodModalOpen(false);
+        } else {
+          setMethodNotice(`Added "${created.name}".`);
+        }
+        showToast(`Added payment method "${created.name}".`);
+      }
+    } catch (err) {
+      setMethodError(err instanceof Error ? err.message : 'Unable to save payment method.');
+    }
+  };
+
+  const handleDeletePaymentMethod = async (method: PaymentMethodItem) => {
+    if (paymentMethods.length <= 1) {
+      setMethodError('At least one payment method must remain.');
+      return;
+    }
+    const usageCount = transactions.filter((t) => t.paymentMethod === method.name).length;
+    const msg =
+      usageCount > 0
+        ? `Remove "${method.name}" from the payment methods list? (${usageCount} existing transaction${
+            usageCount === 1 ? '' : 's'
+          } will keep their saved label.)`
+        : `Remove payment method "${method.name}"?`;
+    if (!window.confirm(msg)) return;
+    try {
+      await deletePaymentMethod(method.id);
+      if (editingMethodId === method.id) {
+        setEditingMethodId(null);
+        setMethodNameInput('');
+      }
+      setMethodNotice(`Removed "${method.name}".`);
+      showToast(`Removed payment method "${method.name}".`);
+    } catch (err) {
+      setMethodError(err instanceof Error ? err.message : 'Unable to remove payment method.');
+    }
+  };
+
+  const paymentMethodSelectOptions = useMemo(() => {
+    const names = paymentMethods.map((m) => m.name);
+    if (txnForm.paymentMethod && !names.includes(txnForm.paymentMethod)) {
+      return [...names, txnForm.paymentMethod];
+    }
+    return names;
+  }, [paymentMethods, txnForm.paymentMethod]);
 
   const openCategoryModal = (closeOnAdd = false) => {
     setCloseCatModalOnAdd(closeOnAdd);
@@ -593,21 +695,38 @@ export function AdminFinanceTab() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Payment Method
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Payment Method
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => openMethodModal(false)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                      Edit
+                    </button>
+                  </div>
                   <select
                     value={txnForm.paymentMethod}
-                    onChange={(e) =>
-                      setTxnForm({ ...txnForm, paymentMethod: e.target.value as PaymentMethod })
-                    }
+                    onChange={(e) => {
+                      if (e.target.value === MANAGE_PAYMENT_METHODS_VALUE) {
+                        openMethodModal(true);
+                        return;
+                      }
+                      setTxnForm({ ...txnForm, paymentMethod: e.target.value as PaymentMethod });
+                    }}
                     className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-brand-600"
                   >
-                    {PAYMENT_METHODS.map((pm) => (
+                    {paymentMethodSelectOptions.map((pm) => (
                       <option key={pm} value={pm}>
                         {pm}
                       </option>
                     ))}
+                    <option value={MANAGE_PAYMENT_METHODS_VALUE}>
+                      + Add / manage methods...
+                    </option>
                   </select>
                 </div>
               </div>
@@ -1026,6 +1145,184 @@ export function AdminFinanceTab() {
               <button
                 type="button"
                 onClick={() => setIsCategoryModalOpen(false)}
+                className="rounded-xl bg-brand-900 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Payment Methods Modal */}
+      {isMethodModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+          onClick={() => setIsMethodModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="payment-methods-modal-title"
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-5 py-4">
+              <h3
+                id="payment-methods-modal-title"
+                className="flex items-center gap-2 font-display text-lg font-bold text-slate-900"
+              >
+                <DollarSign className="h-4 w-4 text-brand-700" />
+                Manage Payment Methods ({paymentMethods.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsMethodModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-[#EFEAE0] hover:text-slate-700"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5 overflow-y-auto p-5">
+              {methodNotice && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  {methodNotice}
+                </div>
+              )}
+
+              <div>
+                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Current Payment Methods
+                </div>
+                <div className="divide-y divide-[#EFEAE0] overflow-hidden rounded-xl border border-[#E7E2D8]">
+                  {paymentMethods.map((method) => {
+                    const count = transactions.filter(
+                      (t) => t.paymentMethod === method.name
+                    ).length;
+                    const isOnlyOne = paymentMethods.length <= 1;
+                    const isBeingEdited = editingMethodId === method.id;
+                    return (
+                      <div
+                        key={method.id}
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
+                          isBeingEdited ? 'bg-brand-50/60' : 'bg-white'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-xs font-bold text-slate-800">
+                            {method.name}
+                          </span>
+                          <span className="shrink-0 text-[11px] text-slate-400">
+                            {count} {count === 1 ? 'entry' : 'entries'}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMethodId(method.id);
+                              setMethodNameInput(method.name);
+                              setMethodError(null);
+                              setMethodNotice(null);
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                              isBeingEdited
+                                ? 'border-brand-600 bg-brand-700 text-white'
+                                : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#FAF8F4]'
+                            }`}
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isOnlyOne}
+                            onClick={() => void handleDeletePaymentMethod(method)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            title={
+                              isOnlyOne
+                                ? 'At least one payment method must remain'
+                                : `Remove ${method.name}`
+                            }
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleSavePaymentMethod}
+                className="space-y-3 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    {editingMethodId ? 'Rename Payment Method' : 'Add New Payment Method'}
+                  </span>
+                  {editingMethodId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMethodId(null);
+                        setMethodNameInput('');
+                        setMethodError(null);
+                      }}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      Cancel edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={methodNameInput}
+                    onChange={(e) => {
+                      setMethodNameInput(e.target.value);
+                      setMethodError(null);
+                    }}
+                    placeholder="e.g., Zelle, Venmo, Cash, Check"
+                    className="flex-1 rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-800"
+                  >
+                    {editingMethodId ? (
+                      <>
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Save
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {methodError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                    {methodError}
+                  </div>
+                )}
+              </form>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end border-t border-[#EFEAE0] bg-[#FAF8F4] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setIsMethodModalOpen(false)}
                 className="rounded-xl bg-brand-900 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
               >
                 Done

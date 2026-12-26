@@ -23,6 +23,7 @@ import {
   generateServerId,
   getAllCategories,
   getAllFinanceCategories,
+  getAllPaymentMethods,
   getAllSchoolYears,
   getRecentVenmoHandles,
   logAudit,
@@ -181,11 +182,12 @@ app.get('/api/bootstrap', async (c) => {
   );
   const isAdmin = Boolean(adminUser);
 
-  const [eventsRes, categories, financeCategories, formsRes, subsRes, txnsRes, settingsRow, schoolYears, recentVenmoHandles] =
+  const [eventsRes, categories, financeCategories, paymentMethods, formsRes, subsRes, txnsRes, settingsRow, schoolYears, recentVenmoHandles] =
     await Promise.all([
       db.prepare('SELECT * FROM events ORDER BY date ASC, start_time ASC').all<EventRow>(),
       getAllCategories(db),
       getAllFinanceCategories(db),
+      getAllPaymentMethods(db),
       db.prepare('SELECT * FROM signup_forms ORDER BY created_at ASC').all<SignUpFormRow>(),
       db.prepare('SELECT * FROM signup_submissions ORDER BY submitted_at DESC').all<SubmissionRow>(),
       db.prepare('SELECT * FROM finance_transactions ORDER BY date DESC, created_at DESC').all<TransactionRow>(),
@@ -209,6 +211,7 @@ app.get('/api/bootstrap', async (c) => {
     events: (eventsRes.results ?? []).map(mapEventRow),
     eventCategories: categories,
     financeCategories,
+    paymentMethods,
     signUpForms: (formsRes.results ?? []).map(mapFormRow),
     submissions: (subsRes.results ?? []).map((row) => mapSubmissionRow(row, isAdmin)),
     transactions: (txnsRes.results ?? []).map(mapTransactionRow),
@@ -1174,6 +1177,120 @@ app.delete('/api/admin/finance-categories/:id', async (c) => {
     'category',
     id,
     `Removed finance category "${existing?.name ?? id}"`
+  );
+
+  return c.json({ ok: true });
+});
+
+// ============================================================================
+// Admin: Payment Methods CRUD
+// ============================================================================
+app.post('/api/admin/payment-methods', async (c) => {
+  const db = c.env.DB;
+  const body = await c.req.json<{ name?: string }>().catch(() => ({ name: '' }));
+  const name = body.name?.trim();
+  if (!name) return c.json({ error: 'Payment method name is required.' }, 400);
+
+  const existing = await getAllPaymentMethods(db);
+  const dup = existing.find((m) => m.name.toLowerCase() === name.toLowerCase());
+  if (dup) return c.json(dup);
+
+  const baseSlug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'payment-method';
+  let id = baseSlug;
+  let counter = 2;
+  while (existing.some((m) => m.id === id)) {
+    id = `${baseSlug}-${counter++}`;
+  }
+
+  await db
+    .prepare('INSERT INTO payment_methods (id, name, sort_order) VALUES (?, ?, ?)')
+    .bind(id, name, existing.length + 1)
+    .run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.create',
+    'category',
+    id,
+    `Added payment method "${name}"`
+  );
+
+  return c.json({ id, name }, 201);
+});
+
+app.put('/api/admin/payment-methods/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const body = await c.req.json<{ name?: string }>().catch(() => ({ name: '' }));
+  const nextName = body.name?.trim();
+  if (!nextName) return c.json({ error: 'Payment method name is required.' }, 400);
+
+  const all = await getAllPaymentMethods(db);
+  const existing = all.find((m) => m.id === id);
+  if (!existing) return c.json({ error: 'Payment method not found.' }, 404);
+
+  const dup = all.find(
+    (m) => m.id !== id && m.name.toLowerCase() === nextName.toLowerCase()
+  );
+  if (dup) {
+    return c.json({ error: 'Another payment method with that name already exists.' }, 409);
+  }
+
+  await db
+    .prepare('UPDATE payment_methods SET name = ? WHERE id = ?')
+    .bind(nextName, id)
+    .run();
+
+  if (existing.name !== nextName) {
+    await db
+      .prepare('UPDATE finance_transactions SET payment_method = ? WHERE payment_method = ?')
+      .bind(nextName, existing.name)
+      .run();
+  }
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.update',
+    'category',
+    id,
+    `Renamed payment method "${existing.name}" to "${nextName}"`
+  );
+
+  return c.json({ id, name: nextName, previousName: existing.name });
+});
+
+app.delete('/api/admin/payment-methods/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+
+  const countRow = await db
+    .prepare('SELECT COUNT(*) as cnt FROM payment_methods')
+    .first<{ cnt: number }>();
+
+  if ((countRow?.cnt ?? 0) <= 1) {
+    return c.json({ error: 'At least one payment method must remain.' }, 400);
+  }
+
+  const existing = await db
+    .prepare('SELECT name FROM payment_methods WHERE id = ?')
+    .bind(id)
+    .first<{ name: string }>();
+
+  await db.prepare('DELETE FROM payment_methods WHERE id = ?').bind(id).run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.delete',
+    'category',
+    id,
+    `Removed payment method "${existing?.name ?? id}"`
   );
 
   return c.json({ ok: true });
