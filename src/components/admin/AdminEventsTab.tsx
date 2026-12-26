@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarPlus,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Edit3,
   Filter,
@@ -29,7 +31,9 @@ import {
   formatEventDateRange,
   formatEventTimeShort,
   formatGrades,
+  getTodayLocalDateStr,
   isMultiDayEvent,
+  isPastEvent,
 } from '../../utils/format';
 import {
   formatRecurrenceSummary,
@@ -95,23 +99,50 @@ export function AdminEventsTab({
   const [newCategoryColorId, setNewCategoryColorId] = useState(CATEGORY_COLOR_PRESETS[0].id);
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
-  // Scheduled events filter state
+  // Scheduled events filter & pagination state
+  const EVENTS_PER_PAGE = 10;
+  const [timeFilter, setTimeFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [eventSearch, setEventSearch] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+
+  const todayStr = getTodayLocalDateStr();
 
   const knownCategoryIds = useMemo(
     () => new Set(eventCategories.map((c) => c.id)),
     [eventCategories]
   );
 
+  const upcomingEvents = useMemo(
+    () =>
+      events
+        .filter((e) => !isPastEvent(e, todayStr))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [events, todayStr]
+  );
+
+  const pastEvents = useMemo(
+    () =>
+      events
+        .filter((e) => isPastEvent(e, todayStr))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [events, todayStr]
+  );
+
+  const timeFilteredEvents = useMemo(() => {
+    if (timeFilter === 'upcoming') return upcomingEvents;
+    if (timeFilter === 'past') return pastEvents;
+    return events;
+  }, [timeFilter, upcomingEvents, pastEvents, events]);
+
   const uncategorizedCount = useMemo(
-    () => events.filter((e) => !knownCategoryIds.has(e.category)).length,
-    [events, knownCategoryIds]
+    () => timeFilteredEvents.filter((e) => !knownCategoryIds.has(e.category)).length,
+    [timeFilteredEvents, knownCategoryIds]
   );
 
   const filteredEvents = useMemo(() => {
     const q = eventSearch.trim().toLowerCase();
-    return events.filter((evt) => {
+    return timeFilteredEvents.filter((evt) => {
       if (categoryFilter === '__other__') {
         if (knownCategoryIds.has(evt.category)) return false;
       } else if (categoryFilter !== 'all' && evt.category !== categoryFilter) {
@@ -124,7 +155,19 @@ export function AdminEventsTab({
       }
       return true;
     });
-  }, [events, categoryFilter, eventSearch, knownCategoryIds, getCategoryMeta]);
+  }, [timeFilteredEvents, categoryFilter, eventSearch, knownCategoryIds, getCategoryMeta]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [timeFilter, categoryFilter, eventSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredEvents.length / EVENTS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIndex = (safePage - 1) * EVENTS_PER_PAGE;
+  const paginatedEvents = filteredEvents.slice(
+    pageStartIndex,
+    pageStartIndex + EVENTS_PER_PAGE
+  );
 
   const toggleGrade = (grade: GradeLevel) => {
     setFormState((prev) => {
@@ -916,7 +959,10 @@ export function AdminEventsTab({
             <div>
               <h2 className="font-display text-xl font-bold text-slate-900">
                 Scheduled Events ({filteredEvents.length}
-                {categoryFilter !== 'all' || eventSearch.trim() ? ` of ${events.length}` : ''})
+                {categoryFilter !== 'all' || eventSearch.trim()
+                  ? ` of ${timeFilteredEvents.length}`
+                  : ''}
+                )
               </h2>
               <p className="text-xs text-slate-500">
                 Edit details or attach a custom sign-up form to any event.
@@ -944,8 +990,49 @@ export function AdminEventsTab({
             </div>
           </div>
 
+          {/* Upcoming / Past / All Toggle */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] p-1 text-xs font-bold">
+              {(
+                [
+                  { id: 'upcoming', label: 'Upcoming', count: upcomingEvents.length },
+                  { id: 'past', label: 'Past', count: pastEvents.length },
+                  { id: 'all', label: 'All', count: events.length },
+                ] as const
+              ).map((tab) => {
+                const active = timeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTimeFilter(tab.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                      active
+                        ? 'bg-brand-800 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        active ? 'bg-white/20 text-white' : 'bg-[#E7E2D8] text-slate-700'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {timeFilter === 'past' && (
+              <span className="text-[11px] font-medium text-slate-500">
+                Sorted most recent first
+              </span>
+            )}
+          </div>
+
           {/* Event Category Filter Pills */}
-          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-y border-[#EFEAE0] py-3">
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-y border-[#EFEAE0] py-3">
             <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
               <Filter className="h-3 w-3" />
               Category:
@@ -959,10 +1046,10 @@ export function AdminEventsTab({
                   : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
               }`}
             >
-              All ({events.length})
+              All ({timeFilteredEvents.length})
             </button>
             {eventCategories.map((cat) => {
-              const count = events.filter((e) => e.category === cat.id).length;
+              const count = timeFilteredEvents.filter((e) => e.category === cat.id).length;
               const isActive = categoryFilter === cat.id;
               return (
                 <button
@@ -1003,30 +1090,48 @@ export function AdminEventsTab({
             {filteredEvents.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] px-4 py-8 text-center">
                 <p className="text-sm font-semibold text-slate-700">
-                  No scheduled events match this filter.
+                  {timeFilter === 'upcoming' &&
+                  categoryFilter === 'all' &&
+                  !eventSearch.trim()
+                    ? 'No upcoming events scheduled yet.'
+                    : 'No scheduled events match this filter.'}
                 </p>
-                {(categoryFilter !== 'all' || eventSearch.trim()) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCategoryFilter('all');
-                      setEventSearch('');
-                    }}
-                    className="mt-2 text-xs font-bold text-brand-700 hover:underline"
-                  >
-                    Clear filters
-                  </button>
-                )}
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+                  {(categoryFilter !== 'all' || eventSearch.trim()) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter('all');
+                        setEventSearch('');
+                      }}
+                      className="text-xs font-bold text-brand-700 hover:underline"
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                  {timeFilter === 'upcoming' && pastEvents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTimeFilter('past')}
+                      className="text-xs font-bold text-brand-700 hover:underline"
+                    >
+                      View {pastEvents.length} past event{pastEvents.length === 1 ? '' : 's'} →
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
-              filteredEvents.map((evt) => {
+              paginatedEvents.map((evt) => {
                 const meta = getCategoryMeta(evt.category);
                 const existingForm = getFormByEventId(evt.id);
+                const past = isPastEvent(evt, todayStr);
 
                 return (
                   <div
                     key={evt.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4 transition hover:border-[#D6CFC2] sm:flex-row sm:items-center"
+                    className={`flex flex-col justify-between gap-3 rounded-xl border border-[#EFEAE0] p-4 transition hover:border-[#D6CFC2] sm:flex-row sm:items-center ${
+                      past ? 'bg-[#F8F6F1]/80' : 'bg-[#FCFBF8]'
+                    }`}
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1035,6 +1140,11 @@ export function AdminEventsTab({
                         >
                           {meta.label}
                         </span>
+                        {past && (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                            Past
+                          </span>
+                        )}
                         <span className="text-xs font-semibold text-slate-500">
                           {formatEventDateRange(evt)} · {formatEventTimeShort(evt)}
                         </span>
@@ -1090,6 +1200,42 @@ export function AdminEventsTab({
               })
             )}
           </div>
+
+          {/* Pagination Footer */}
+          {totalPages > 1 && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] pt-4 text-xs">
+              <span className="text-slate-500">
+                Showing{' '}
+                <strong className="text-slate-700">
+                  {pageStartIndex + 1}–{Math.min(pageStartIndex + EVENTS_PER_PAGE, filteredEvents.length)}
+                </strong>{' '}
+                of <strong className="text-slate-700">{filteredEvents.length}</strong> events
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Prev
+                </button>
+                <span className="px-2 font-semibold text-slate-700">
+                  Page {safePage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

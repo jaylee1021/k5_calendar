@@ -20,6 +20,8 @@ import {
   formatDateShort,
   formatEventDateRange,
   formatEventTimeRange,
+  getTodayLocalDateStr,
+  isPastEvent,
 } from '../utils/format';
 import { resolveChildNameForMemo, resolveStudentGradeForMemo } from '../utils/venmo';
 import { VenmoPaymentCard } from './VenmoPaymentCard';
@@ -52,8 +54,10 @@ export function SignUpView({
     [events]
   );
 
+  const todayStr = getTodayLocalDateStr();
+
   // Pair forms with their events, sorted by event date
-  const formItems = useMemo(() => {
+  const allFormItems = useMemo(() => {
     return signUpForms
       .map((form) => ({ form, event: eventMap.get(form.eventId) }))
       .filter((item): item is { form: SignUpForm; event: NonNullable<typeof item.event> } =>
@@ -61,6 +65,23 @@ export function SignUpView({
       )
       .sort((a, b) => a.event.date.localeCompare(b.event.date));
   }, [signUpForms, eventMap]);
+
+  const upcomingFormItems = useMemo(
+    () => allFormItems.filter((item) => !isPastEvent(item.event, todayStr)),
+    [allFormItems, todayStr]
+  );
+
+  const pastFormCount = allFormItems.length - upcomingFormItems.length;
+
+  const [showPastForms, setShowPastForms] = useState<boolean>(() => {
+    if (initialEventId) {
+      const target = events.find((e) => e.id === initialEventId);
+      if (target && isPastEvent(target, todayStr)) return true;
+    }
+    return false;
+  });
+
+  const formItems = showPastForms ? allFormItems : upcomingFormItems;
 
   const [selectedFormId, setSelectedFormId] = useState<string>(() => {
     if (initialEventId) {
@@ -70,13 +91,24 @@ export function SignUpView({
     return formItems[0]?.form.id ?? '';
   });
 
-  // Sync if user navigated here from a specific event
+  // Sync if user navigated here from a specific event (including past event direct link)
   useEffect(() => {
     if (initialEventId) {
+      const targetEvt = events.find((e) => e.id === initialEventId);
+      if (targetEvt && isPastEvent(targetEvt, todayStr)) {
+        setShowPastForms(true);
+      }
       const match = signUpForms.find((f) => f.eventId === initialEventId);
       if (match) setSelectedFormId(match.id);
     }
-  }, [initialEventId, signUpForms]);
+  }, [initialEventId, signUpForms, events, todayStr]);
+
+  // Keep selectedFormId synced when toggling past events on/off
+  useEffect(() => {
+    if (formItems.length > 0 && !formItems.some((i) => i.form.id === selectedFormId)) {
+      setSelectedFormId(formItems[0].form.id);
+    }
+  }, [formItems, selectedFormId]);
 
   const activeItem =
     formItems.find((i) => i.form.id === selectedFormId) ?? formItems[0] ?? null;
@@ -223,8 +255,8 @@ export function SignUpView({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {/* Event Selector Dropdown (compact on phone & desktop) */}
-      {formItems.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-2xl border border-[#E7E2D8] bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:gap-3">
+      {(formItems.length > 0 || pastFormCount > 0) && (
+        <div className="flex flex-col gap-2 rounded-2xl border border-[#E7E2D8] bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <label
             htmlFor="signup-event-select"
             className="flex shrink-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 sm:pl-1"
@@ -232,24 +264,46 @@ export function SignUpView({
             <CalendarDays className="h-4 w-4 text-brand-700" />
             Event
           </label>
-          <select
-            id="signup-event-select"
-            value={activeItem?.form.id ?? ''}
-            onChange={(e) => {
-              const picked = formItems.find((i) => i.form.id === e.target.value);
-              if (picked) {
-                handleSelectEventForm(picked.form.id, picked.event.id);
-              }
-            }}
-            className="w-full flex-1 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2 text-sm font-bold text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
-          >
-            {formItems.map(({ form, event }) => (
-              <option key={form.id} value={form.id}>
-                {formatDateShort(event.date)} — {event.title}
-                {!form.isOpen ? ' (Closed)' : ''}
-              </option>
-            ))}
-          </select>
+          {formItems.length > 0 ? (
+            <select
+              id="signup-event-select"
+              value={activeItem?.form.id ?? ''}
+              onChange={(e) => {
+                const picked = formItems.find((i) => i.form.id === e.target.value);
+                if (picked) {
+                  handleSelectEventForm(picked.form.id, picked.event.id);
+                }
+              }}
+              className="w-full flex-1 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3.5 py-2 text-sm font-bold text-slate-900 outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+            >
+              {formItems.map(({ form, event }) => {
+                const past = isPastEvent(event, todayStr);
+                return (
+                  <option key={form.id} value={form.id}>
+                    {formatDateShort(event.date)} — {event.title}
+                    {past ? ' [Past]' : ''}
+                    {!form.isOpen ? ' (Closed)' : ''}
+                  </option>
+                );
+              })}
+            </select>
+          ) : (
+            <span className="flex-1 text-xs font-medium text-slate-500">
+              No upcoming event sign-ups right now.
+            </span>
+          )}
+
+          {pastFormCount > 0 && (
+            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]">
+              <input
+                type="checkbox"
+                checked={showPastForms}
+                onChange={(e) => setShowPastForms(e.target.checked)}
+                className="h-3.5 w-3.5 accent-brand-700"
+              />
+              Show past ({pastFormCount})
+            </label>
+          )}
 
           {isAdminAuthenticated && (
             <button
@@ -268,23 +322,36 @@ export function SignUpView({
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-12 text-center shadow-xs">
           <ClipboardCheck className="mx-auto h-10 w-10 text-slate-300" />
           <h2 className="mt-3 font-display text-xl font-bold text-slate-900">
-            No Event Sign-Up Forms Yet
+            {pastFormCount > 0 ? 'No Upcoming Event Sign-Ups' : 'No Event Sign-Up Forms Yet'}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            {isAdminAuthenticated
+            {pastFormCount > 0
+              ? `All ${pastFormCount} sign-up form${pastFormCount === 1 ? ' is' : 's are'} for past events.`
+              : isAdminAuthenticated
               ? 'Create a custom sign-up form for any calendar event in the Admin Portal.'
               : 'Check back soon for upcoming K5 volunteer opportunities and family RSVPs.'}
           </p>
-          {isAdminAuthenticated && (
-            <button
-              type="button"
-              onClick={onGoToAdminFormBuilder}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-            >
-              <Plus className="h-4 w-4" />
-              Create First Sign-Up Form
-            </button>
-          )}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {pastFormCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowPastForms(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-[#EFEAE0]"
+              >
+                Show {pastFormCount} Past Sign-Up{pastFormCount === 1 ? '' : 's'}
+              </button>
+            )}
+            {isAdminAuthenticated && (
+              <button
+                type="button"
+                onClick={onGoToAdminFormBuilder}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
+              >
+                <Plus className="h-4 w-4" />
+                {pastFormCount > 0 ? 'New Sign-Up Form' : 'Create First Sign-Up Form'}
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         activeItem && (

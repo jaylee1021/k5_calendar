@@ -46,6 +46,24 @@ export function getEventEndDate(
   return event.endDate && event.endDate > event.date ? event.endDate : event.date;
 }
 
+export function getTodayLocalDateStr(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isPastEvent(
+  event: Pick<PTAEvent, 'date' | 'endDate' | 'recurrence'>,
+  todayStr: string = getTodayLocalDateStr()
+): boolean {
+  if (event.recurrence) {
+    return Boolean(event.recurrence.untilDate && event.recurrence.untilDate < todayStr);
+  }
+  return getEventEndDate(event) < todayStr;
+}
+
 export function isMultiDayEvent(
   event: Pick<PTAEvent, 'date' | 'endDate'>
 ): boolean {

@@ -30,6 +30,8 @@ import {
   formatEventDateRange,
   formatEventTimeRange,
   generateId,
+  getTodayLocalDateStr,
+  isPastEvent,
 } from '../../utils/format';
 import { compressUploadedQrFile, normalizeVenmoHandle } from '../../utils/venmo';
 import { VenmoPaymentCard } from '../VenmoPaymentCard';
@@ -77,19 +79,55 @@ export function AdminFormBuilderTab({
     }
   }, [isAdminAuthenticated, refreshAdminSubmissions]);
 
+  const todayStr = getTodayLocalDateStr();
+
+  const [showPastEvents, setShowPastEvents] = useState<boolean>(() => {
+    if (preselectedEventId) {
+      const target = events.find((e) => e.id === preselectedEventId);
+      if (target && isPastEvent(target, todayStr)) return true;
+    }
+    return false;
+  });
+
   const formEventIdSet = useMemo(
     () => new Set(signUpForms.map((f) => f.eventId)),
     [signUpForms]
   );
 
-  const eventsWithForm = useMemo(
+  const allEventsWithForm = useMemo(
     () => events.filter((e) => formEventIdSet.has(e.id)),
     [events, formEventIdSet]
   );
 
-  const eventsWithoutForm = useMemo(
+  const allEventsWithoutForm = useMemo(
     () => events.filter((e) => !formEventIdSet.has(e.id)),
     [events, formEventIdSet]
+  );
+
+  const eventsWithForm = useMemo(
+    () =>
+      showPastEvents
+        ? allEventsWithForm
+        : allEventsWithForm.filter((e) => !isPastEvent(e, todayStr)),
+    [allEventsWithForm, showPastEvents, todayStr]
+  );
+
+  const eventsWithoutForm = useMemo(
+    () =>
+      showPastEvents
+        ? allEventsWithoutForm
+        : allEventsWithoutForm.filter((e) => !isPastEvent(e, todayStr)),
+    [allEventsWithoutForm, showPastEvents, todayStr]
+  );
+
+  const pastWithFormCount = useMemo(
+    () => allEventsWithForm.filter((e) => isPastEvent(e, todayStr)).length,
+    [allEventsWithForm, todayStr]
+  );
+
+  const pastWithoutFormCount = useMemo(
+    () => allEventsWithoutForm.filter((e) => isPastEvent(e, todayStr)).length,
+    [allEventsWithoutForm, todayStr]
   );
 
   const [builderMode, setBuilderMode] = useState<'edit' | 'create'>(() => {
@@ -105,20 +143,28 @@ export function AdminFormBuilderTab({
       return preselectedEventId;
     }
     if (initialMode === 'create') {
-      const firstWithout = events.find((e) => !signUpForms.some((f) => f.eventId === e.id));
+      const firstWithout = events.find(
+        (e) => !isPastEvent(e, todayStr) && !signUpForms.some((f) => f.eventId === e.id)
+      );
       return firstWithout?.id ?? '';
     }
-    const firstWith = events.find((e) => signUpForms.some((f) => f.eventId === e.id));
+    const firstWith = events.find(
+      (e) => !isPastEvent(e, todayStr) && signUpForms.some((f) => f.eventId === e.id)
+    );
     if (firstWith) return firstWith.id;
     return events[0]?.id ?? '';
   });
 
   useEffect(() => {
     if (preselectedEventId && events.some((e) => e.id === preselectedEventId)) {
+      const target = events.find((e) => e.id === preselectedEventId);
+      if (target && isPastEvent(target, todayStr)) {
+        setShowPastEvents(true);
+      }
       setBuilderMode(formEventIdSet.has(preselectedEventId) ? 'edit' : 'create');
       setSelectedEventId(preselectedEventId);
     }
-  }, [preselectedEventId, events, formEventIdSet]);
+  }, [preselectedEventId, events, formEventIdSet, todayStr]);
 
   useEffect(() => {
     if (!preselectedEventId && initialMode === 'create') {
@@ -128,6 +174,8 @@ export function AdminFormBuilderTab({
   }, [initialMode, preselectedEventId, eventsWithoutForm]);
 
   const displayedEvents = builderMode === 'edit' ? eventsWithForm : eventsWithoutForm;
+  const pastInActiveModeCount =
+    builderMode === 'edit' ? pastWithFormCount : pastWithoutFormCount;
 
   // Keep selectedEventId in sync with the active mode's event list
   useEffect(() => {
@@ -773,11 +821,24 @@ export function AdminFormBuilderTab({
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-            {builderMode === 'edit'
-              ? 'Select an Event With an Existing Sign-Up Form'
-              : 'Select an Event to Create a New Sign-Up Form'}
-          </label>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {builderMode === 'edit'
+                ? 'Select an Event With an Existing Sign-Up Form'
+                : 'Select an Event to Create a New Sign-Up Form'}
+            </label>
+            {pastInActiveModeCount > 0 && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FAF8F4] px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]">
+                <input
+                  type="checkbox"
+                  checked={showPastEvents}
+                  onChange={(e) => setShowPastEvents(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-brand-700"
+                />
+                Show past events ({pastInActiveModeCount})
+              </label>
+            )}
+          </div>
           {displayedEvents.length > 0 ? (
             <select
               value={selectedEventId}
@@ -786,9 +847,11 @@ export function AdminFormBuilderTab({
             >
               {displayedEvents.map((evt) => {
                 const form = signUpForms.find((f) => f.eventId === evt.id);
+                const past = isPastEvent(evt, todayStr);
                 return (
                   <option key={evt.id} value={evt.id}>
                     {formatEventDateRange(evt)} — {evt.title}
+                    {past ? ' [Past]' : ''}
                     {form && !form.isOpen ? ' (Closed)' : ''}
                   </option>
                 );
@@ -797,19 +860,40 @@ export function AdminFormBuilderTab({
           ) : (
             <div className="rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] px-4 py-3 text-xs text-slate-600">
               {builderMode === 'edit' ? (
-                <>
-                  No sign-up forms have been created yet.{' '}
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchMode('create')}
-                    className="font-bold text-brand-700 hover:underline"
-                  >
-                    Create your first sign-up form →
-                  </button>
-                </>
+                pastWithFormCount > 0 && !showPastEvents ? (
+                  <>
+                    No upcoming events have a sign-up form yet.{' '}
+                    <button
+                      type="button"
+                      onClick={() => setShowPastEvents(true)}
+                      className="font-bold text-brand-700 hover:underline"
+                    >
+                      Show {pastWithFormCount} past form{pastWithFormCount === 1 ? '' : 's'}
+                    </button>{' '}
+                    or{' '}
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchMode('create')}
+                      className="font-bold text-brand-700 hover:underline"
+                    >
+                      create a new form →
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    No sign-up forms have been created yet.{' '}
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchMode('create')}
+                      className="font-bold text-brand-700 hover:underline"
+                    >
+                      Create your first sign-up form →
+                    </button>
+                  </>
+                )
               ) : (
                 <>
-                  Every scheduled calendar event already has a sign-up form. Add a new event under{' '}
+                  Every upcoming calendar event already has a sign-up form. Add a new event under{' '}
                   <strong>Manage Calendar Events</strong> first, or switch to{' '}
                   <button
                     type="button"
