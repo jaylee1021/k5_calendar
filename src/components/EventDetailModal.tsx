@@ -139,13 +139,15 @@ export function EventDetailModal({
                 <div className="font-semibold">{event.location}</div>
               </div>
             </div>
-            <div className="flex items-start gap-2.5 text-slate-700">
-              <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
-              <div>
-                <div className="text-xs font-medium text-slate-500">Grades</div>
-                <div className="font-semibold">{formatGrades(event.grades)}</div>
+            {event.grades.length > 0 && (
+              <div className="flex items-start gap-2.5 text-slate-700">
+                <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
+                <div>
+                  <div className="text-xs font-medium text-slate-500">Grades</div>
+                  <div className="font-semibold">{formatGrades(event.grades)}</div>
+                </div>
               </div>
-            </div>
+            )}
             {displayCost && (
               <div className="flex items-start gap-2.5 text-slate-700 sm:col-span-2">
                 <DollarSign className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />

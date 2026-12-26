@@ -229,7 +229,7 @@ export function AdminEventsTab({
       organizer: formState.organizer.trim() || 'PTA Board',
       cost: formState.cost.trim() || undefined,
       description: formState.description.trim(),
-      grades: formState.grades.length > 0 ? formState.grades : [...ALL_GRADES],
+      grades: formState.grades,
       recurrence,
     };
 
@@ -1192,7 +1192,8 @@ export function AdminEventsTab({
                         {evt.title}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-500">
-                        {evt.location} · {formatGrades(evt.grades)}
+                        {evt.location}
+                        {evt.grades.length > 0 ? ` · ${formatGrades(evt.grades)}` : ''}
                       </div>
                     </div>
 

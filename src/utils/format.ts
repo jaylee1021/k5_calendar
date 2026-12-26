@@ -150,7 +150,10 @@ export function formatEventTimeShort(
 }
 
 export function formatGrades(grades: GradeLevel[]): string {
-  if (!grades.length || grades.length === ALL_GRADES.length) {
+  if (!grades || grades.length === 0) {
+    return '';
+  }
+  if (grades.length === ALL_GRADES.length) {
     return 'All Grades (K5)';
   }
   return `Grades ${grades.join(', ')}`;

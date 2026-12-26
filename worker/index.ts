@@ -606,7 +606,7 @@ app.post('/api/admin/events', async (c) => {
 
   const id = generateServerId('evt');
   const endDate = body.endDate && body.endDate > body.date ? body.endDate : null;
-  const grades = body.grades?.length ? body.grades : ['K', '1st', '2nd', '3rd', '4th', '5th'];
+  const grades = Array.isArray(body.grades) ? body.grades : [];
   const cost = body.cost?.trim() || null;
   const recurrenceJson = body.recurrence ? JSON.stringify(body.recurrence) : null;
 

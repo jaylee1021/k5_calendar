@@ -604,9 +604,11 @@ export function CalendarView({
                             <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
                             {meta.label}
                           </span>
-                          <span className="rounded-full bg-[#F4F0E8] px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                            {formatGrades(evt.grades)}
-                          </span>
+                          {evt.grades.length > 0 && (
+                            <span className="rounded-full bg-[#F4F0E8] px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                              {formatGrades(evt.grades)}
+                            </span>
+                          )}
                           {evt.recurrence && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-gold-50 px-2.5 py-0.5 text-xs font-semibold text-brand-900 ring-1 ring-gold-300/60">
                               <Repeat className="h-3 w-3 text-brand-700" />
