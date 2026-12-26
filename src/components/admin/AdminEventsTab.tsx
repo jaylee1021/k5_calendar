@@ -93,6 +93,7 @@ export function AdminEventsTab({
   const [formState, setFormState] = useState(emptyEventForm);
   const [toast, setToast] = useState<string | null>(null);
   const appliedEditIdRef = useRef<string | null>(null);
+  const formCardRef = useRef<HTMLDivElement | null>(null);
 
   // Add / Edit Category modal state
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -232,6 +233,14 @@ export function AdminEventsTab({
       recurrence,
     };
 
+    const scrollToFormTop = () => {
+      if (formCardRef.current) {
+        formCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+
     try {
       if (editingId) {
         await updateEvent(editingId, payload);
@@ -239,13 +248,15 @@ export function AdminEventsTab({
         setEditingId(null);
       } else {
         await addEvent(payload);
-        setToast(`Added "${payload.title}" to the PTA calendar.`);
+        setToast(`Added "${payload.title}" to the K5 calendar.`);
       }
 
       setFormState(emptyEventForm);
-      setTimeout(() => setToast(null), 4000);
+      scrollToFormTop();
+      setTimeout(() => setToast(null), 4500);
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Failed to save event.');
+      scrollToFormTop();
     }
   };
 
@@ -460,7 +471,10 @@ export function AdminEventsTab({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Add / Edit Event Form */}
       <div className="lg:col-span-5">
-        <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
+        <div
+          ref={formCardRef}
+          className="scroll-mt-24 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs"
+        >
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-xl font-bold text-slate-900">
               <CalendarPlus className="h-5 w-5 text-brand-700" />
