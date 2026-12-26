@@ -2027,34 +2027,6 @@ export function AdminFormBuilderTab({
           )}
         </div>
       )}
-
-      {/* Floating Bottom Toast (always visible regardless of scroll position) */}
-      {savedBanner && (
-        <div className="fixed bottom-5 left-4 right-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-6 sm:mx-0"
-          style={{
-            backgroundColor: savedBanner.type === 'error' ? '#fff1f2' : '#062245',
-            borderColor: savedBanner.type === 'error' ? '#fecdd3' : '#114c94',
-            color: savedBanner.type === 'error' ? '#881337' : '#ffffff',
-          }}
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle2
-              className={`h-4 w-4 shrink-0 ${
-                savedBanner.type === 'error' ? 'text-rose-600' : 'text-gold-400'
-              }`}
-            />
-            <span>{savedBanner.message}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setSavedBanner(null)}
-            className="shrink-0 opacity-75 hover:opacity-100"
-            aria-label="Dismiss toast"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
     </div>
   );
 }
