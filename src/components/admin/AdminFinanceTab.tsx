@@ -6,16 +6,18 @@ import {
   CheckCircle2,
   DollarSign,
   Edit3,
+  Plus,
   Save,
   Settings2,
   Star,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import { usePTA } from '../../context/PTAContext';
 import {
-  FINANCE_CATEGORIES,
   type FinanceCategory,
+  type FinanceCategoryItem,
   type FinanceTransaction,
   type FinanceType,
   type PaymentMethod,
@@ -29,6 +31,8 @@ const PAYMENT_METHODS: PaymentMethod[] = [
   'Cash',
   'Bank Transfer',
 ];
+
+const MANAGE_FINANCE_CATEGORIES_VALUE = '__manage_finance_categories__';
 
 const emptyTxnForm = {
   type: 'income' as FinanceType,
@@ -69,6 +73,10 @@ export function AdminFinanceTab() {
     events,
     schoolYears,
     currentSchoolYear,
+    financeCategories,
+    addFinanceCategory,
+    updateFinanceCategory,
+    deleteFinanceCategory,
     addTransaction,
     updateTransaction,
     deleteTransaction,
@@ -81,6 +89,14 @@ export function AdminFinanceTab() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [txnForm, setTxnForm] = useState(emptyTxnForm);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Manage Finance Categories modal state
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [closeCatModalOnAdd, setCloseCatModalOnAdd] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [catNameInput, setCatNameInput] = useState('');
+  const [catError, setCatError] = useState<string | null>(null);
+  const [catNotice, setCatNotice] = useState<string | null>(null);
 
   // Rollover modal state
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
@@ -138,8 +154,116 @@ export function AdminFinanceTab() {
     setGoalLabel(activeYear.fundraisingGoalLabel);
     setBudgets(activeYear.categoryBudgets);
     setEditingId(null);
-    setTxnForm(emptyTxnForm);
+    setTxnForm({
+      ...emptyTxnForm,
+      category: financeCategories[0]?.name ?? emptyTxnForm.category,
+    });
   }, [activeYear.id]);
+
+  // Keep category selection valid if categories change
+  useEffect(() => {
+    if (
+      financeCategories.length > 0 &&
+      !editingId &&
+      !financeCategories.some((c) => c.name === txnForm.category)
+    ) {
+      setTxnForm((prev) => ({ ...prev, category: financeCategories[0].name }));
+    }
+  }, [financeCategories, editingId, txnForm.category]);
+
+  const openCategoryModal = (closeOnAdd = false) => {
+    setCloseCatModalOnAdd(closeOnAdd);
+    setEditingCategoryId(null);
+    setCatNameInput('');
+    setCatError(null);
+    setCatNotice(null);
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleSaveFinanceCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = catNameInput.trim();
+    if (!trimmed) {
+      setCatError('Please enter a category name.');
+      return;
+    }
+    if (
+      financeCategories.some(
+        (c) => c.id !== editingCategoryId && c.name.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      setCatError('A category with that name already exists.');
+      return;
+    }
+    try {
+      if (editingCategoryId) {
+        const oldName = financeCategories.find((c) => c.id === editingCategoryId)?.name;
+        const updated = await updateFinanceCategory(editingCategoryId, trimmed);
+        if (oldName && txnForm.category === oldName) {
+          setTxnForm((prev) => ({ ...prev, category: updated.name }));
+        }
+        if (oldName && oldName in budgets) {
+          setBudgets((prev) => {
+            const next = { ...prev };
+            const val = next[oldName];
+            delete next[oldName];
+            next[updated.name] = val;
+            return next;
+          });
+        }
+        setEditingCategoryId(null);
+        setCatNameInput('');
+        setCatNotice(`Renamed to "${updated.name}".`);
+        showToast(`Renamed finance category to "${updated.name}".`);
+      } else {
+        const created = await addFinanceCategory(trimmed);
+        setCatNameInput('');
+        if (closeCatModalOnAdd) {
+          setTxnForm((prev) => ({ ...prev, category: created.name }));
+          setIsCategoryModalOpen(false);
+        } else {
+          setCatNotice(`Added "${created.name}".`);
+        }
+        showToast(`Added finance category "${created.name}".`);
+      }
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : 'Unable to save category.');
+    }
+  };
+
+  const handleDeleteFinanceCategory = async (cat: FinanceCategoryItem) => {
+    if (financeCategories.length <= 1) {
+      setCatError('At least one finance category must remain.');
+      return;
+    }
+    const usageCount = transactions.filter((t) => t.category === cat.name).length;
+    const msg =
+      usageCount > 0
+        ? `Remove "${cat.name}" from the category list? (${usageCount} existing transaction${
+            usageCount === 1 ? '' : 's'
+          } will keep their saved label.)`
+        : `Remove finance category "${cat.name}"?`;
+    if (!window.confirm(msg)) return;
+    try {
+      await deleteFinanceCategory(cat.id);
+      if (editingCategoryId === cat.id) {
+        setEditingCategoryId(null);
+        setCatNameInput('');
+      }
+      setCatNotice(`Removed "${cat.name}".`);
+      showToast(`Removed finance category "${cat.name}".`);
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : 'Unable to remove category.');
+    }
+  };
+
+  const categorySelectOptions = useMemo(() => {
+    const names = financeCategories.map((c) => c.name);
+    if (txnForm.category && !names.includes(txnForm.category)) {
+      return [...names, txnForm.category];
+    }
+    return names;
+  }, [financeCategories, txnForm.category]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -434,21 +558,38 @@ export function AdminFinanceTab() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Category
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Category
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => openCategoryModal(false)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                      Edit
+                    </button>
+                  </div>
                   <select
                     value={txnForm.category}
-                    onChange={(e) =>
-                      setTxnForm({ ...txnForm, category: e.target.value as FinanceCategory })
-                    }
+                    onChange={(e) => {
+                      if (e.target.value === MANAGE_FINANCE_CATEGORIES_VALUE) {
+                        openCategoryModal(true);
+                        return;
+                      }
+                      setTxnForm({ ...txnForm, category: e.target.value as FinanceCategory });
+                    }}
                     className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-brand-600"
                   >
-                    {FINANCE_CATEGORIES.map((c) => (
+                    {categorySelectOptions.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
                     ))}
+                    <option value={MANAGE_FINANCE_CATEGORIES_VALUE}>
+                      + Add / manage categories...
+                    </option>
                   </select>
                 </div>
                 <div>
@@ -690,39 +831,209 @@ export function AdminFinanceTab() {
           <div className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">
             Approved Annual Expense Budgets
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {(
-              [
-                'Classroom Grants',
-                'Community Events',
-                'Student Enrichment',
-                'Teacher Appreciation',
-                'Spirit Wear',
-                'Operations & Supplies',
-              ] as FinanceCategory[]
-            ).map((cat) => (
-              <div key={cat}>
-                <label className="mb-1 block truncate text-[11px] font-semibold text-slate-600">
-                  {cat}
-                </label>
-                <input
-                  type="number"
-                  step="50"
-                  min="0"
-                  value={budgets[cat] ?? 0}
-                  onChange={(e) =>
-                    setBudgets((prev) => ({
-                      ...prev,
-                      [cat]: parseFloat(e.target.value) || 0,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                />
-              </div>
-            ))}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {financeCategories.map((catItem) => {
+              const cat = catItem.name;
+              return (
+                <div key={catItem.id}>
+                  <label className="mb-1 block truncate text-[11px] font-semibold text-slate-600">
+                    {cat}
+                  </label>
+                  <input
+                    type="number"
+                    step="50"
+                    min="0"
+                    value={budgets[cat] ?? 0}
+                    onChange={(e) =>
+                      setBudgets((prev) => ({
+                        ...prev,
+                        [cat]: parseFloat(e.target.value) || 0,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
       </form>
+
+      {/* Manage Finance Categories Modal */}
+      {isCategoryModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+          onClick={() => setIsCategoryModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="finance-categories-modal-title"
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-5 py-4">
+              <h3
+                id="finance-categories-modal-title"
+                className="flex items-center gap-2 font-display text-lg font-bold text-slate-900"
+              >
+                <Tag className="h-4 w-4 text-brand-700" />
+                Manage Finance Categories ({financeCategories.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-[#EFEAE0] hover:text-slate-700"
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5 overflow-y-auto p-5">
+              {catNotice && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  {catNotice}
+                </div>
+              )}
+
+              <div>
+                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Current Categories
+                </div>
+                <div className="divide-y divide-[#EFEAE0] overflow-hidden rounded-xl border border-[#E7E2D8]">
+                  {financeCategories.map((cat) => {
+                    const count = transactions.filter((t) => t.category === cat.name).length;
+                    const isOnlyOne = financeCategories.length <= 1;
+                    const isBeingEdited = editingCategoryId === cat.id;
+                    return (
+                      <div
+                        key={cat.id}
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
+                          isBeingEdited ? 'bg-brand-50/60' : 'bg-white'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-xs font-bold text-slate-800">
+                            {cat.name}
+                          </span>
+                          <span className="shrink-0 text-[11px] text-slate-400">
+                            {count} {count === 1 ? 'entry' : 'entries'}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCategoryId(cat.id);
+                              setCatNameInput(cat.name);
+                              setCatError(null);
+                              setCatNotice(null);
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                              isBeingEdited
+                                ? 'border-brand-600 bg-brand-700 text-white'
+                                : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#FAF8F4]'
+                            }`}
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isOnlyOne}
+                            onClick={() => void handleDeleteFinanceCategory(cat)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            title={
+                              isOnlyOne
+                                ? 'At least one category must remain'
+                                : `Remove ${cat.name}`
+                            }
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleSaveFinanceCategory}
+                className="space-y-3 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    {editingCategoryId ? 'Rename Category' : 'Add New Category'}
+                  </span>
+                  {editingCategoryId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCategoryId(null);
+                        setCatNameInput('');
+                        setCatError(null);
+                      }}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      Cancel edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={catNameInput}
+                    onChange={(e) => {
+                      setCatNameInput(e.target.value);
+                      setCatError(null);
+                    }}
+                    placeholder="e.g., VBS, Field Trips, Food & Snacks"
+                    className="flex-1 rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-800"
+                  >
+                    {editingCategoryId ? (
+                      <>
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Save
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {catError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                    {catError}
+                  </div>
+                )}
+              </form>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end border-t border-[#EFEAE0] bg-[#FAF8F4] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="rounded-xl bg-brand-900 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* School Year Rollover Modal */}
       {isRolloverOpen && (

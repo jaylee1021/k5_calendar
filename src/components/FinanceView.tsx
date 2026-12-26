@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
 import {
-  FINANCE_CATEGORIES,
   type FinanceCategory,
   type FinanceType,
 } from '../types';
@@ -28,7 +27,14 @@ interface FinanceViewProps {
 }
 
 export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
-  const { transactions, schoolYears, currentSchoolYear, events, isAdminAuthenticated } = usePTA();
+  const {
+    transactions,
+    financeCategories,
+    schoolYears,
+    currentSchoolYear,
+    events,
+    isAdminAuthenticated,
+  } = usePTA();
 
   const [selectedYearId, setSelectedYearId] = useState<string>(currentSchoolYear.id);
   const [searchQuery, setSearchQuery] = useState('');
@@ -138,6 +144,14 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
       })
       .sort((a, b) => b.spent - a.spent);
   }, [yearTransactions, activeYear.categoryBudgets]);
+
+  const availableCategories = useMemo(() => {
+    const names = new Set(financeCategories.map((c) => c.name));
+    for (const t of yearTransactions) {
+      if (t.category) names.add(t.category);
+    }
+    return Array.from(names);
+  }, [financeCategories, yearTransactions]);
 
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -544,7 +558,7 @@ export function FinanceView({ onGoToAdminFinance }: FinanceViewProps) {
               className="rounded-xl border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
             >
               <option value="all">All Categories</option>
-              {FINANCE_CATEGORIES.map((cat) => (
+              {availableCategories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>

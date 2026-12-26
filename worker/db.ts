@@ -1,5 +1,6 @@
 import {
   DEFAULT_EVENT_CATEGORIES,
+  DEFAULT_FINANCE_CATEGORIES,
   type AdminRole,
   type AdminUser,
   type AuditEntityType,
@@ -7,6 +8,7 @@ import {
   type EventCategoryItem,
   type EventRecurrence,
   type FinanceCategory,
+  type FinanceCategoryItem,
   type FinanceSettings,
   type FinanceTransaction,
   type FormField,
@@ -44,6 +46,12 @@ export interface CategoryRow {
   text: string;
   border: string;
   dot: string;
+  sort_order: number;
+}
+
+export interface FinanceCategoryRow {
+  id: string;
+  name: string;
   sort_order: number;
 }
 
@@ -419,5 +427,19 @@ export async function getAllCategories(db: D1Database): Promise<EventCategoryIte
     return DEFAULT_EVENT_CATEGORIES;
   }
   return results.map(mapCategoryRow);
+}
+
+export async function getAllFinanceCategories(db: D1Database): Promise<FinanceCategoryItem[]> {
+  try {
+    const { results } = await db
+      .prepare('SELECT id, name, sort_order FROM finance_categories ORDER BY sort_order ASC, name ASC')
+      .all<FinanceCategoryRow>();
+    if (results && results.length > 0) {
+      return results.map((r) => ({ id: r.id, name: r.name }));
+    }
+  } catch {
+    // Table may not exist yet on older local DBs
+  }
+  return DEFAULT_FINANCE_CATEGORIES;
 }
 

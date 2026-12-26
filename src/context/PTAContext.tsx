@@ -20,11 +20,13 @@ import {
   ADMIN_ROLE_LABELS,
   CATEGORY_COLOR_PRESETS,
   DEFAULT_EVENT_CATEGORIES,
+  DEFAULT_FINANCE_CATEGORIES,
   FALLBACK_CATEGORY_META,
   type AdminUser,
   type AuditLogEntry,
   type EventCategoryItem,
   type EventCategoryMeta,
+  type FinanceCategoryItem,
   type FinanceSettings,
   type FinanceTransaction,
   type PTAEvent,
@@ -40,6 +42,7 @@ const STORAGE_KEY = 'tcpc_k5_pta_state_v1';
 interface PTAStoreState {
   events: PTAEvent[];
   eventCategories: EventCategoryItem[];
+  financeCategories: FinanceCategoryItem[];
   signUpForms: SignUpForm[];
   submissions: SignUpSubmission[];
   transactions: FinanceTransaction[];
@@ -98,6 +101,11 @@ interface PTAContextValue extends PTAStoreState {
   deleteSubmission: (id: string) => Promise<void>;
   refreshAdminSubmissions: () => Promise<void>;
 
+  // Finance Categories CRUD
+  addFinanceCategory: (name: string) => Promise<FinanceCategoryItem>;
+  updateFinanceCategory: (id: string, name: string) => Promise<FinanceCategoryItem>;
+  deleteFinanceCategory: (id: string) => Promise<void>;
+
   // Finance & School Years CRUD
   currentSchoolYear: SchoolYear;
   addTransaction: (txn: Omit<FinanceTransaction, 'id'>) => Promise<FinanceTransaction>;
@@ -129,6 +137,7 @@ const DEFAULT_VENMO_HANDLES: VenmoHandleRecord[] = [
 const defaultState: PTAStoreState = {
   events: SEED_EVENTS,
   eventCategories: DEFAULT_EVENT_CATEGORIES,
+  financeCategories: DEFAULT_FINANCE_CATEGORIES,
   signUpForms: SEED_SIGNUP_FORMS,
   submissions: SEED_SUBMISSIONS,
   transactions: SEED_TRANSACTIONS,
@@ -158,6 +167,10 @@ function loadLocalState(): PTAStoreState {
         parsed.eventCategories && parsed.eventCategories.length > 0
           ? parsed.eventCategories
           : DEFAULT_EVENT_CATEGORIES,
+      financeCategories:
+        parsed.financeCategories && parsed.financeCategories.length > 0
+          ? parsed.financeCategories
+          : DEFAULT_FINANCE_CATEGORIES,
       signUpForms: parsed.signUpForms ?? SEED_SIGNUP_FORMS,
       submissions: parsed.submissions ?? SEED_SUBMISSIONS,
       transactions,
@@ -205,6 +218,10 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         events: data.events,
         eventCategories:
           data.eventCategories.length > 0 ? data.eventCategories : DEFAULT_EVENT_CATEGORIES,
+        financeCategories:
+          data.financeCategories && data.financeCategories.length > 0
+            ? data.financeCategories
+            : DEFAULT_FINANCE_CATEGORIES,
         signUpForms: data.signUpForms,
         submissions: data.submissions,
         transactions: data.transactions,
@@ -767,6 +784,107 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }
   }, [backendMode, isAdminAuthenticated]);
 
+  const addFinanceCategory: PTAContextValue['addFinanceCategory'] = async (name) => {
+    const trimmed = name.trim();
+    if (backendMode === 'api') {
+      try {
+        const created = await ptaApi.createFinanceCategory(trimmed);
+        setState((prev) => ({
+          ...prev,
+          financeCategories: prev.financeCategories.some((c) => c.id === created.id)
+            ? prev.financeCategories
+            : [...prev.financeCategories, created],
+        }));
+        return created;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    const dup = state.financeCategories.find(
+      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (dup) return dup;
+    const baseSlug =
+      trimmed
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'finance-category';
+    let id = baseSlug;
+    let counter = 2;
+    while (state.financeCategories.some((c) => c.id === id)) {
+      id = `${baseSlug}-${counter++}`;
+    }
+    const created: FinanceCategoryItem = { id, name: trimmed };
+    setState((prev) => ({
+      ...prev,
+      financeCategories: [...prev.financeCategories, created],
+    }));
+    return created;
+  };
+
+  const updateFinanceCategory: PTAContextValue['updateFinanceCategory'] = async (id, name) => {
+    const trimmed = name.trim();
+    const existing = state.financeCategories.find((c) => c.id === id);
+    const oldName = existing?.name;
+
+    const applyRenameToState = (updated: FinanceCategoryItem, prevName?: string) => {
+      setState((prev) => ({
+        ...prev,
+        financeCategories: prev.financeCategories.map((c) => (c.id === id ? updated : c)),
+        transactions:
+          prevName && prevName !== updated.name
+            ? prev.transactions.map((t) =>
+                t.category === prevName ? { ...t, category: updated.name } : t
+              )
+            : prev.transactions,
+        schoolYears:
+          prevName && prevName !== updated.name
+            ? prev.schoolYears.map((yr) => {
+                if (!(prevName in yr.categoryBudgets)) return yr;
+                const nextBudgets = { ...yr.categoryBudgets };
+                const val = nextBudgets[prevName];
+                delete nextBudgets[prevName];
+                nextBudgets[updated.name] = val;
+                return { ...yr, categoryBudgets: nextBudgets };
+              })
+            : prev.schoolYears,
+      }));
+    };
+
+    if (backendMode === 'api') {
+      try {
+        const res = await ptaApi.updateFinanceCategory(id, trimmed);
+        const updated: FinanceCategoryItem = { id: res.id, name: res.name };
+        applyRenameToState(updated, res.previousName ?? oldName);
+        return updated;
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+
+    const updated: FinanceCategoryItem = { id, name: trimmed };
+    applyRenameToState(updated, oldName);
+    return updated;
+  };
+
+  const deleteFinanceCategory: PTAContextValue['deleteFinanceCategory'] = async (id) => {
+    if (state.financeCategories.length <= 1) {
+      throw new Error('At least one finance category must remain.');
+    }
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteFinanceCategory(id);
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      financeCategories: prev.financeCategories.filter((c) => c.id !== id),
+    }));
+  };
+
   const addTransaction: PTAContextValue['addTransaction'] = async (txnData) => {
     if (backendMode === 'api') {
       try {
@@ -1001,6 +1119,9 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         setSubmissionPaid,
         deleteSubmission,
         refreshAdminSubmissions,
+        addFinanceCategory,
+        updateFinanceCategory,
+        deleteFinanceCategory,
         addTransaction,
         updateTransaction,
         deleteTransaction,

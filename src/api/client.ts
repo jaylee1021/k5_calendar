@@ -4,6 +4,7 @@ import type {
   AuditLogEntry,
   EventCategoryItem,
   FinanceCategory,
+  FinanceCategoryItem,
   FinanceSettings,
   FinanceTransaction,
   PTAEvent,
@@ -78,6 +79,7 @@ async function request<T>(
 export interface BootstrapResponse {
   events: PTAEvent[];
   eventCategories: EventCategoryItem[];
+  financeCategories?: FinanceCategoryItem[];
   signUpForms: SignUpForm[];
   submissions: SignUpSubmission[];
   transactions: FinanceTransaction[];
@@ -212,6 +214,27 @@ export const ptaApi = {
   deleteCategory: (id: string) =>
     request<{ ok: boolean }>(
       `/api/admin/categories/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
+  createFinanceCategory: (name: string) =>
+    request<FinanceCategoryItem>(
+      '/api/admin/finance-categories',
+      { method: 'POST', body: JSON.stringify({ name }) },
+      true
+    ),
+
+  updateFinanceCategory: (id: string, name: string) =>
+    request<FinanceCategoryItem & { previousName?: string }>(
+      `/api/admin/finance-categories/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify({ name }) },
+      true
+    ),
+
+  deleteFinanceCategory: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/finance-categories/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       true
     ),

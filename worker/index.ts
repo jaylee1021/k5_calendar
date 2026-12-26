@@ -22,6 +22,7 @@ import {
 import {
   generateServerId,
   getAllCategories,
+  getAllFinanceCategories,
   getAllSchoolYears,
   getRecentVenmoHandles,
   logAudit,
@@ -180,10 +181,11 @@ app.get('/api/bootstrap', async (c) => {
   );
   const isAdmin = Boolean(adminUser);
 
-  const [eventsRes, categories, formsRes, subsRes, txnsRes, settingsRow, schoolYears, recentVenmoHandles] =
+  const [eventsRes, categories, financeCategories, formsRes, subsRes, txnsRes, settingsRow, schoolYears, recentVenmoHandles] =
     await Promise.all([
       db.prepare('SELECT * FROM events ORDER BY date ASC, start_time ASC').all<EventRow>(),
       getAllCategories(db),
+      getAllFinanceCategories(db),
       db.prepare('SELECT * FROM signup_forms ORDER BY created_at ASC').all<SignUpFormRow>(),
       db.prepare('SELECT * FROM signup_submissions ORDER BY submitted_at DESC').all<SubmissionRow>(),
       db.prepare('SELECT * FROM finance_transactions ORDER BY date DESC, created_at DESC').all<TransactionRow>(),
@@ -206,6 +208,7 @@ app.get('/api/bootstrap', async (c) => {
   return c.json({
     events: (eventsRes.results ?? []).map(mapEventRow),
     eventCategories: categories,
+    financeCategories,
     signUpForms: (formsRes.results ?? []).map(mapFormRow),
     submissions: (subsRes.results ?? []).map((row) => mapSubmissionRow(row, isAdmin)),
     transactions: (txnsRes.results ?? []).map(mapTransactionRow),
@@ -1042,6 +1045,137 @@ app.delete('/api/admin/submissions/:id', async (c) => {
     id,
     `Removed sign-up from ${existingSub?.respondent_name ?? 'participant'}`
   );
+  return c.json({ ok: true });
+});
+
+// ============================================================================
+// Admin: Finance Categories CRUD
+// ============================================================================
+app.post('/api/admin/finance-categories', async (c) => {
+  const db = c.env.DB;
+  const body = await c.req.json<{ name?: string }>().catch(() => ({ name: '' }));
+  const name = body.name?.trim();
+  if (!name) return c.json({ error: 'Category name is required.' }, 400);
+
+  const existing = await getAllFinanceCategories(db);
+  const dup = existing.find((cat) => cat.name.toLowerCase() === name.toLowerCase());
+  if (dup) return c.json(dup);
+
+  const baseSlug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'finance-category';
+  let id = baseSlug;
+  let counter = 2;
+  while (existing.some((cat) => cat.id === id)) {
+    id = `${baseSlug}-${counter++}`;
+  }
+
+  await db
+    .prepare('INSERT INTO finance_categories (id, name, sort_order) VALUES (?, ?, ?)')
+    .bind(id, name, existing.length + 1)
+    .run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.create',
+    'category',
+    id,
+    `Added finance category "${name}"`
+  );
+
+  return c.json({ id, name }, 201);
+});
+
+app.put('/api/admin/finance-categories/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const body = await c.req.json<{ name?: string }>().catch(() => ({ name: '' }));
+  const nextName = body.name?.trim();
+  if (!nextName) return c.json({ error: 'Category name is required.' }, 400);
+
+  const all = await getAllFinanceCategories(db);
+  const existing = all.find((cat) => cat.id === id);
+  if (!existing) return c.json({ error: 'Finance category not found.' }, 404);
+
+  const dup = all.find(
+    (cat) => cat.id !== id && cat.name.toLowerCase() === nextName.toLowerCase()
+  );
+  if (dup) {
+    return c.json({ error: 'Another finance category with that name already exists.' }, 409);
+  }
+
+  await db
+    .prepare('UPDATE finance_categories SET name = ? WHERE id = ?')
+    .bind(nextName, id)
+    .run();
+
+  // Keep existing transactions and school-year budgets synced with the renamed category
+  if (existing.name !== nextName) {
+    await db
+      .prepare('UPDATE finance_transactions SET category = ? WHERE category = ?')
+      .bind(nextName, existing.name)
+      .run();
+
+    const years = await getAllSchoolYears(db);
+    for (const yr of years) {
+      if (existing.name in yr.categoryBudgets) {
+        const nextBudgets: Partial<Record<FinanceCategory, number>> = {
+          ...yr.categoryBudgets,
+        };
+        const val = nextBudgets[existing.name];
+        delete nextBudgets[existing.name];
+        nextBudgets[nextName] = val;
+        await db
+          .prepare('UPDATE school_years SET category_budgets_json = ? WHERE id = ?')
+          .bind(JSON.stringify(nextBudgets), yr.id)
+          .run();
+      }
+    }
+  }
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.update',
+    'category',
+    id,
+    `Renamed finance category "${existing.name}" to "${nextName}"`
+  );
+
+  return c.json({ id, name: nextName, previousName: existing.name });
+});
+
+app.delete('/api/admin/finance-categories/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+
+  const countRow = await db
+    .prepare('SELECT COUNT(*) as cnt FROM finance_categories')
+    .first<{ cnt: number }>();
+
+  if ((countRow?.cnt ?? 0) <= 1) {
+    return c.json({ error: 'At least one finance category must remain.' }, 400);
+  }
+
+  const existing = await db
+    .prepare('SELECT name FROM finance_categories WHERE id = ?')
+    .bind(id)
+    .first<{ name: string }>();
+
+  await db.prepare('DELETE FROM finance_categories WHERE id = ?').bind(id).run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.delete',
+    'category',
+    id,
+    `Removed finance category "${existing?.name ?? id}"`
+  );
+
   return c.json({ ok: true });
 });
 

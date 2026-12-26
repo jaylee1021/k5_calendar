@@ -109,15 +109,12 @@ export interface SignUpSubmission {
 
 export type FinanceType = 'income' | 'expense';
 
-export type FinanceCategory =
-  | 'Fundraising'
-  | 'Donations & Grants'
-  | 'Spirit Wear'
-  | 'Classroom Grants'
-  | 'Community Events'
-  | 'Student Enrichment'
-  | 'Teacher Appreciation'
-  | 'Operations & Supplies';
+export type FinanceCategory = string;
+
+export interface FinanceCategoryItem {
+  id: string;
+  name: string;
+}
 
 export const FINANCE_CATEGORIES: FinanceCategory[] = [
   'Fundraising',
@@ -128,6 +125,17 @@ export const FINANCE_CATEGORIES: FinanceCategory[] = [
   'Student Enrichment',
   'Teacher Appreciation',
   'Operations & Supplies',
+];
+
+export const DEFAULT_FINANCE_CATEGORIES: FinanceCategoryItem[] = [
+  { id: 'fundraising', name: 'Fundraising' },
+  { id: 'donations-grants', name: 'Donations & Grants' },
+  { id: 'spirit-wear', name: 'Spirit Wear' },
+  { id: 'classroom-grants', name: 'Classroom Grants' },
+  { id: 'community-events', name: 'Community Events' },
+  { id: 'student-enrichment', name: 'Student Enrichment' },
+  { id: 'teacher-appreciation', name: 'Teacher Appreciation' },
+  { id: 'operations-supplies', name: 'Operations & Supplies' },
 ];
 
 export type PaymentMethod =
