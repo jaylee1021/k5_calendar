@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Copy,
   DollarSign,
   Download,
   ExternalLink,
@@ -224,8 +225,9 @@ export function AdminFormBuilderTab({
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
-  const [submissionSlotFilter, setSubmissionSlotFilter] = useState<string>('all');
+  const [selectedSlotFilters, setSelectedSlotFilters] = useState<string[]>([]);
   const [submissionPaidFilter, setSubmissionPaidFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
+  const [copiedEmailsCount, setCopiedEmailsCount] = useState<number | null>(null);
 
   // Venmo Payment configuration state
   const [paymentEnabled, setPaymentEnabled] = useState(false);
@@ -348,8 +350,9 @@ export function AdminFormBuilderTab({
     }
     setQrUploadError(null);
     setSavedBanner(null);
-    setSubmissionSlotFilter('all');
+    setSelectedSlotFilters([]);
     setSubmissionPaidFilter('all');
+    setCopiedEmailsCount(null);
   }, [selectedEventId, existingForm?.id]);
 
   const eventSubmissions = useMemo(() => {
@@ -372,12 +375,22 @@ export function AdminFormBuilderTab({
     [eventSubmissions]
   );
 
+  const toggleSlotFilter = (filterKey: string) => {
+    setSelectedSlotFilters((prev) =>
+      prev.includes(filterKey)
+        ? prev.filter((k) => k !== filterKey)
+        : [...prev, filterKey]
+    );
+  };
+
   const filteredSubmissions = useMemo(() => {
     return eventSubmissions.filter((s) => {
-      if (submissionSlotFilter === '__none__') {
-        if (s.slotId && validSlotIds.has(s.slotId)) return false;
-      } else if (submissionSlotFilter !== 'all') {
-        if (s.slotId !== submissionSlotFilter) return false;
+      if (selectedSlotFilters.length > 0) {
+        const isRsvpOnly = !s.slotId || !validSlotIds.has(s.slotId);
+        const matchesSlot = isRsvpOnly
+          ? selectedSlotFilters.includes('__none__')
+          : Boolean(s.slotId && selectedSlotFilters.includes(s.slotId));
+        if (!matchesSlot) return false;
       }
       if (existingForm?.payment?.enabled) {
         if (submissionPaidFilter === 'paid' && !s.isPaid) return false;
@@ -387,11 +400,38 @@ export function AdminFormBuilderTab({
     });
   }, [
     eventSubmissions,
-    submissionSlotFilter,
+    selectedSlotFilters,
     submissionPaidFilter,
     validSlotIds,
     existingForm?.payment?.enabled,
   ]);
+
+  const filteredUniqueEmails = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const sub of filteredSubmissions) {
+      const email = sub.respondentEmail?.trim();
+      if (!email) continue;
+      const key = email.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(email);
+      }
+    }
+    return list;
+  }, [filteredSubmissions]);
+
+  const handleCopyFilteredEmails = async () => {
+    if (filteredUniqueEmails.length === 0) return;
+    const text = filteredUniqueEmails.join(', ');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedEmailsCount(filteredUniqueEmails.length);
+      setTimeout(() => setCopiedEmailsCount(null), 2500);
+    } catch {
+      window.prompt('Copy email addresses:', text);
+    }
+  };
 
   const applyVolunteerTemplate = () => {
     if (!selectedEvent) return;
@@ -696,13 +736,15 @@ export function AdminFormBuilderTab({
       ];
     });
     const filterSuffix =
-      submissionSlotFilter === 'all'
+      selectedSlotFilters.length === 0
         ? ''
-        : submissionSlotFilter === '__none__'
+        : selectedSlotFilters.length > 1
+        ? '-filtered'
+        : selectedSlotFilters[0] === '__none__'
         ? '-rsvp-only'
         : `-${(
-            existingForm.slots.find((s) => s.id === submissionSlotFilter)?.title ||
-            existingForm.slots.find((s) => s.id === submissionSlotFilter)?.label ||
+            existingForm.slots.find((s) => s.id === selectedSlotFilters[0])?.title ||
+            existingForm.slots.find((s) => s.id === selectedSlotFilters[0])?.label ||
             'slot'
           )
             .toLowerCase()
@@ -1810,20 +1852,20 @@ export function AdminFormBuilderTab({
               <div>
                 <h3 className="font-display text-lg font-bold text-slate-900">
                   Submitted Sign-Ups ({filteredSubmissions.length}
-                  {submissionSlotFilter !== 'all' || submissionPaidFilter !== 'all'
+                  {selectedSlotFilters.length > 0 || submissionPaidFilter !== 'all'
                     ? ` of ${eventSubmissions.length}`
                     : ''}
                   )
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Admin view with contact emails, shift filter, and custom question answers
+                  Admin view with contact emails, multi-select shift filters, and custom question answers
                   {existingForm.payment?.enabled
                     ? ` · ${paidCount} of ${eventSubmissions.length} marked Paid`
                     : '.'}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => void refreshAdminSubmissions()}
@@ -1833,6 +1875,31 @@ export function AdminFormBuilderTab({
                 <RefreshCw className="h-3.5 w-3.5" />
                 Refresh
               </button>
+              {filteredUniqueEmails.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyFilteredEmails()}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    copiedEmailsCount !== null
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : 'border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100'
+                  }`}
+                  title="Copy all unique emails matching the current filter (ready to paste into BCC)"
+                >
+                  {copiedEmailsCount !== null ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      Copied {copiedEmailsCount}{' '}
+                      {copiedEmailsCount === 1 ? 'Email' : 'Emails'}!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Emails ({filteredUniqueEmails.length})
+                    </>
+                  )}
+                </button>
+              )}
               {filteredSubmissions.length > 0 && (
                 <button
                   type="button"
@@ -1846,7 +1913,7 @@ export function AdminFormBuilderTab({
             </div>
           </div>
 
-          {/* Slot / RSVP & Payment Filter Bar */}
+          {/* Slot / RSVP & Payment Filter Bar (Multi-Select) */}
           {(existingForm.slots.length > 0 || existingForm.payment?.enabled) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-[#EFEAE0] bg-white px-6 py-3">
               <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -1857,10 +1924,10 @@ export function AdminFormBuilderTab({
                 <>
                   <button
                     type="button"
-                    onClick={() => setSubmissionSlotFilter('all')}
+                    onClick={() => setSelectedSlotFilters([])}
                     className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      submissionSlotFilter === 'all'
-                        ? 'bg-brand-700 text-white'
+                      selectedSlotFilters.length === 0
+                        ? 'bg-brand-700 text-white shadow-xs'
                         : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
                     }`}
                   >
@@ -1868,32 +1935,36 @@ export function AdminFormBuilderTab({
                   </button>
                   {existingForm.slots.map((slot) => {
                     const count = eventSubmissions.filter((s) => s.slotId === slot.id).length;
-                    const active = submissionSlotFilter === slot.id;
+                    const active = selectedSlotFilters.includes(slot.id);
                     const displayName = slot.title?.trim() || slot.label;
                     return (
                       <button
                         key={slot.id}
                         type="button"
-                        onClick={() => setSubmissionSlotFilter(slot.id)}
-                        className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                        onClick={() => toggleSlotFilter(slot.id)}
+                        aria-pressed={active}
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
                           active
-                            ? 'bg-brand-700 text-white'
+                            ? 'bg-brand-700 text-white shadow-xs'
                             : 'bg-brand-50 text-brand-800 hover:bg-brand-100'
                         }`}
                       >
+                        {active && <Check className="h-3 w-3" />}
                         {displayName} ({count})
                       </button>
                     );
                   })}
                   <button
                     type="button"
-                    onClick={() => setSubmissionSlotFilter('__none__')}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      submissionSlotFilter === '__none__'
-                        ? 'bg-brand-700 text-white'
+                    onClick={() => toggleSlotFilter('__none__')}
+                    aria-pressed={selectedSlotFilters.includes('__none__')}
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      selectedSlotFilters.includes('__none__')
+                        ? 'bg-brand-700 text-white shadow-xs'
                         : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
                     }`}
                   >
+                    {selectedSlotFilters.includes('__none__') && <Check className="h-3 w-3" />}
                     RSVP Only / No Shift ({rsvpOnlyCount})
                   </button>
                 </>
