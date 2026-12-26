@@ -354,35 +354,6 @@ export function SignUpView({
                   </div>
                 </div>
 
-                {/* Confirmation Alert (+ Automatic Venmo Payment Card if enabled) */}
-                {justSubmittedName && (
-                  <div className="mx-6 mt-5 space-y-4">
-                    <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
-                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                      <div>
-                        <div className="text-sm font-bold">
-                          Thank you, {justSubmittedName}! You're all signed up.
-                        </div>
-                        <p className="mt-0.5 text-xs text-emerald-800">
-                          {activeItem.form.payment?.enabled
-                            ? `Your response has been recorded for ${activeItem.event.title}. Complete your Venmo payment below to finalize.`
-                            : `Your response has been recorded for ${activeItem.event.title}. Need to add another shift? You can submit again below.`}
-                        </p>
-                      </div>
-                    </div>
-
-                    {activeItem.form.payment?.enabled && (
-                      <VenmoPaymentCard
-                        payment={activeItem.form.payment}
-                        eventTitle={activeItem.event.title}
-                        payerName={justSubmittedName}
-                        childName={justSubmittedChildName}
-                        studentGrade={justSubmittedGrade}
-                      />
-                    )}
-                  </div>
-                )}
-
                 {!activeItem.form.isOpen ? (
                   <div className="p-8 text-center">
                     <Lock className="mx-auto h-8 w-8 text-slate-400" />
@@ -638,22 +609,43 @@ export function SignUpView({
                   </form>
                 )}
 
-                {/* Always-visible Venmo Payment Card at bottom of form */}
-                {activeItem.form.payment?.enabled && !justSubmittedName && (
+                {/* Confirmation Alert right below Submit (where user is already looking) */}
+                {justSubmittedName && (
+                  <div className="border-t border-[#EFEAE0] bg-emerald-50/70 px-6 py-4">
+                    <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                      <div>
+                        <div className="text-sm font-bold">
+                          Thank you, {justSubmittedName}! You're all signed up.
+                        </div>
+                        <p className="mt-0.5 text-xs text-emerald-800">
+                          {activeItem.form.payment?.enabled
+                            ? `Your response has been recorded for ${activeItem.event.title}. Complete your Venmo payment below to finalize.`
+                            : `Your response has been recorded for ${activeItem.event.title}. Need to add another shift? You can submit again above.`}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Always-visible Venmo Payment Card anchored at the bottom */}
+                {activeItem.form.payment?.enabled && (
                   <div className="border-t border-[#EFEAE0] bg-[#FCFBF8] px-6 py-5">
                     <VenmoPaymentCard
                       payment={activeItem.form.payment}
                       eventTitle={activeItem.event.title}
-                      payerName={respondentName}
-                      childName={resolveChildNameForMemo(
-                        activeItem.form.fields,
-                        fieldValues,
-                        activeItem.form.payment.memoFieldId
-                      )}
-                      studentGrade={resolveStudentGradeForMemo(
-                        activeItem.form.fields,
-                        fieldValues
-                      )}
+                      payerName={respondentName.trim() || justSubmittedName || ''}
+                      childName={
+                        resolveChildNameForMemo(
+                          activeItem.form.fields,
+                          fieldValues,
+                          activeItem.form.payment.memoFieldId
+                        ) || justSubmittedChildName
+                      }
+                      studentGrade={
+                        resolveStudentGradeForMemo(activeItem.form.fields, fieldValues) ||
+                        justSubmittedGrade
+                      }
                     />
                   </div>
                 )}
