@@ -2,15 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  CalendarDays,
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   DollarSign,
   Download,
   ExternalLink,
   Eye,
   Filter,
   History,
+  MapPin,
   Plus,
   QrCode,
   RefreshCw,
@@ -22,7 +25,12 @@ import {
 } from 'lucide-react';
 import { usePTA } from '../../context/PTAContext';
 import type { FormField, FormFieldType, VenmoPaymentConfig, VolunteerSlot } from '../../types';
-import { downloadCSV, formatEventDateRange, generateId } from '../../utils/format';
+import {
+  downloadCSV,
+  formatEventDateRange,
+  formatEventTimeRange,
+  generateId,
+} from '../../utils/format';
 import { compressUploadedQrFile, normalizeVenmoHandle } from '../../utils/venmo';
 import { VenmoPaymentCard } from '../VenmoPaymentCard';
 
@@ -55,6 +63,7 @@ export function AdminFormBuilderTab({
     submissions,
     recentVenmoHandles,
     isAdminAuthenticated,
+    getCategoryMeta,
     saveSignUpForm,
     deleteSignUpForm,
     setSubmissionPaid,
@@ -817,6 +826,57 @@ export function AdminFormBuilderTab({
         </div>
       </div>
 
+      {selectedEvent && (() => {
+        const catMeta = getCategoryMeta(selectedEvent.category);
+        return (
+          <div className="rounded-2xl border border-brand-200 border-l-4 border-l-gold-400 bg-gradient-to-r from-brand-50/90 via-[#FAF8F4] to-white px-5 py-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                {existingForm ? 'Editing Sign-Up Form For' : 'Creating Sign-Up Form For'}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${catMeta.bg} ${catMeta.text} ${catMeta.border}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${catMeta.dot}`} />
+                {catMeta.label}
+              </span>
+              {existingForm ? (
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    isOpen
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {isOpen ? 'Open' : 'Closed'}
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  Not Published Yet
+                </span>
+              )}
+            </div>
+            <h2 className="mt-1.5 font-display text-2xl font-bold text-brand-900 sm:text-3xl">
+              {selectedEvent.title}
+            </h2>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5 text-brand-700" />
+                {formatEventDateRange(selectedEvent)}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-brand-700" />
+                {formatEventTimeRange(selectedEvent)}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-brand-700" />
+                {selectedEvent.location}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+
       {selectedEvent && (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Form Builder Editor */}
@@ -1496,20 +1556,25 @@ export function AdminFormBuilderTab({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {existingForm ? (
-                <button
-                  type="button"
-                  onClick={handleDeleteForm}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Delete Form
-                </button>
-              ) : (
-                <span className="text-xs text-slate-500">
-                  Publishing makes this form live on the Event Sign-Up page.
+              <div className="flex flex-wrap items-center gap-3">
+                {existingForm ? (
+                  <button
+                    type="button"
+                    onClick={handleDeleteForm}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete Form
+                  </button>
+                ) : (
+                  <span className="text-xs text-slate-500">
+                    Publishing makes this form live on the Event Sign-Up page.
+                  </span>
+                )}
+                <span className="hidden text-xs text-slate-500 sm:inline">
+                  Event: <strong className="text-slate-800">{selectedEvent.title}</strong>
                 </span>
-              )}
+              </div>
               <button
                 type="submit"
                 disabled={isSaving}
