@@ -108,9 +108,11 @@ interface PTAContextValue extends PTAStoreState {
   addFinanceCategory: (name: string) => Promise<FinanceCategoryItem>;
   updateFinanceCategory: (id: string, name: string) => Promise<FinanceCategoryItem>;
   deleteFinanceCategory: (id: string) => Promise<void>;
+  reorderFinanceCategories: (orderedIds: string[]) => Promise<void>;
   addPaymentMethod: (name: string) => Promise<PaymentMethodItem>;
   updatePaymentMethod: (id: string, name: string) => Promise<PaymentMethodItem>;
   deletePaymentMethod: (id: string) => Promise<void>;
+  reorderPaymentMethods: (orderedIds: string[]) => Promise<void>;
 
   // Finance & School Years CRUD
   currentSchoolYear: SchoolYear;
@@ -900,6 +902,28 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const reorderFinanceCategories: PTAContextValue['reorderFinanceCategories'] = async (
+    orderedIds
+  ) => {
+    setState((prev) => {
+      const byId = new Map(prev.financeCategories.map((c) => [c.id, c]));
+      const reordered = orderedIds
+        .map((id) => byId.get(id))
+        .filter((c): c is FinanceCategoryItem => Boolean(c));
+      const remaining = prev.financeCategories.filter((c) => !orderedIds.includes(c.id));
+      return { ...prev, financeCategories: [...reordered, ...remaining] };
+    });
+
+    if (backendMode === 'api') {
+      try {
+        const saved = await ptaApi.reorderFinanceCategories(orderedIds);
+        setState((prev) => ({ ...prev, financeCategories: saved }));
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
+  };
+
   const addPaymentMethod: PTAContextValue['addPaymentMethod'] = async (name) => {
     const trimmed = name.trim();
     if (backendMode === 'api') {
@@ -988,6 +1012,28 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       paymentMethods: prev.paymentMethods.filter((m) => m.id !== id),
     }));
+  };
+
+  const reorderPaymentMethods: PTAContextValue['reorderPaymentMethods'] = async (
+    orderedIds
+  ) => {
+    setState((prev) => {
+      const byId = new Map(prev.paymentMethods.map((m) => [m.id, m]));
+      const reordered = orderedIds
+        .map((id) => byId.get(id))
+        .filter((m): m is PaymentMethodItem => Boolean(m));
+      const remaining = prev.paymentMethods.filter((m) => !orderedIds.includes(m.id));
+      return { ...prev, paymentMethods: [...reordered, ...remaining] };
+    });
+
+    if (backendMode === 'api') {
+      try {
+        const saved = await ptaApi.reorderPaymentMethods(orderedIds);
+        setState((prev) => ({ ...prev, paymentMethods: saved }));
+      } catch (err) {
+        return handleApiError(err);
+      }
+    }
   };
 
   const addTransaction: PTAContextValue['addTransaction'] = async (txnData) => {
@@ -1227,9 +1273,11 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         addFinanceCategory,
         updateFinanceCategory,
         deleteFinanceCategory,
+        reorderFinanceCategories,
         addPaymentMethod,
         updatePaymentMethod,
         deletePaymentMethod,
+        reorderPaymentMethods,
         addTransaction,
         updateTransaction,
         deleteTransaction,

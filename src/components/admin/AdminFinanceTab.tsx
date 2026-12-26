@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowDownZA,
   ArrowRightCircle,
+  ArrowUp,
+  ArrowUpAZ,
   CalendarRange,
   CheckCircle2,
   DollarSign,
@@ -72,9 +76,11 @@ export function AdminFinanceTab() {
     addFinanceCategory,
     updateFinanceCategory,
     deleteFinanceCategory,
+    reorderFinanceCategories,
     addPaymentMethod,
     updatePaymentMethod,
     deletePaymentMethod,
+    reorderPaymentMethods,
     addTransaction,
     updateTransaction,
     deleteTransaction,
@@ -356,6 +362,64 @@ export function AdminFinanceTab() {
       showToast(`Removed finance category "${cat.name}".`);
     } catch (err) {
       setCatError(err instanceof Error ? err.message : 'Unable to remove category.');
+    }
+  };
+
+  const handleMoveFinanceCategory = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= financeCategories.length) return;
+    const ids = financeCategories.map((c) => c.id);
+    const tmp = ids[index];
+    ids[index] = ids[target];
+    ids[target] = tmp;
+    try {
+      await reorderFinanceCategories(ids);
+      setCatNotice('Updated category order.');
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : 'Unable to reorder categories.');
+    }
+  };
+
+  const handleSortFinanceCategories = async (dir: 'asc' | 'desc') => {
+    const sorted = [...financeCategories].sort((a, b) =>
+      dir === 'asc'
+        ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+        : b.name.localeCompare(a.name, undefined, { sensitivity: 'base' })
+    );
+    try {
+      await reorderFinanceCategories(sorted.map((c) => c.id));
+      setCatNotice(`Sorted categories ${dir === 'asc' ? 'A → Z' : 'Z → A'}.`);
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : 'Unable to sort categories.');
+    }
+  };
+
+  const handleMovePaymentMethod = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= paymentMethods.length) return;
+    const ids = paymentMethods.map((m) => m.id);
+    const tmp = ids[index];
+    ids[index] = ids[target];
+    ids[target] = tmp;
+    try {
+      await reorderPaymentMethods(ids);
+      setMethodNotice('Updated payment method order.');
+    } catch (err) {
+      setMethodError(err instanceof Error ? err.message : 'Unable to reorder payment methods.');
+    }
+  };
+
+  const handleSortPaymentMethods = async (dir: 'asc' | 'desc') => {
+    const sorted = [...paymentMethods].sort((a, b) =>
+      dir === 'asc'
+        ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+        : b.name.localeCompare(a.name, undefined, { sensitivity: 'base' })
+    );
+    try {
+      await reorderPaymentMethods(sorted.map((m) => m.id));
+      setMethodNotice(`Sorted payment methods ${dir === 'asc' ? 'A → Z' : 'Z → A'}.`);
+    } catch (err) {
+      setMethodError(err instanceof Error ? err.message : 'Unable to sort payment methods.');
     }
   };
 
@@ -1018,22 +1082,66 @@ export function AdminFinanceTab() {
               )}
 
               <div>
-                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Current Categories
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Current Categories
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleSortFinanceCategories('asc')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-[#EFEAE0]"
+                      title="Sort alphabetically A to Z"
+                    >
+                      <ArrowUpAZ className="h-3.5 w-3.5 text-brand-700" />
+                      A–Z
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSortFinanceCategories('desc')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-[#EFEAE0]"
+                      title="Sort alphabetically Z to A"
+                    >
+                      <ArrowDownZA className="h-3.5 w-3.5 text-brand-700" />
+                      Z–A
+                    </button>
+                  </div>
                 </div>
                 <div className="divide-y divide-[#EFEAE0] overflow-hidden rounded-xl border border-[#E7E2D8]">
-                  {financeCategories.map((cat) => {
+                  {financeCategories.map((cat, idx) => {
                     const count = transactions.filter((t) => t.category === cat.name).length;
                     const isOnlyOne = financeCategories.length <= 1;
                     const isBeingEdited = editingCategoryId === cat.id;
                     return (
                       <div
                         key={cat.id}
-                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
+                        className={`flex items-center justify-between gap-2 px-3 py-2.5 ${
                           isBeingEdited ? 'bg-brand-50/60' : 'bg-white'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => void handleMoveFinanceCategory(idx, -1)}
+                              className="rounded p-1 text-slate-500 transition hover:bg-[#EFEAE0] hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-25"
+                              title="Move up"
+                              aria-label={`Move ${cat.name} up`}
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === financeCategories.length - 1}
+                              onClick={() => void handleMoveFinanceCategory(idx, 1)}
+                              className="rounded p-1 text-slate-500 transition hover:bg-[#EFEAE0] hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-25"
+                              title="Move down"
+                              aria-label={`Move ${cat.name} down`}
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                           <span className="truncate text-xs font-bold text-slate-800">
                             {cat.name}
                           </span>
@@ -1194,11 +1302,33 @@ export function AdminFinanceTab() {
               )}
 
               <div>
-                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Current Payment Methods
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Current Payment Methods
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleSortPaymentMethods('asc')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-[#EFEAE0]"
+                      title="Sort alphabetically A to Z"
+                    >
+                      <ArrowUpAZ className="h-3.5 w-3.5 text-brand-700" />
+                      A–Z
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSortPaymentMethods('desc')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-[#EFEAE0]"
+                      title="Sort alphabetically Z to A"
+                    >
+                      <ArrowDownZA className="h-3.5 w-3.5 text-brand-700" />
+                      Z–A
+                    </button>
+                  </div>
                 </div>
                 <div className="divide-y divide-[#EFEAE0] overflow-hidden rounded-xl border border-[#E7E2D8]">
-                  {paymentMethods.map((method) => {
+                  {paymentMethods.map((method, idx) => {
                     const count = transactions.filter(
                       (t) => t.paymentMethod === method.name
                     ).length;
@@ -1207,11 +1337,33 @@ export function AdminFinanceTab() {
                     return (
                       <div
                         key={method.id}
-                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${
+                        className={`flex items-center justify-between gap-2 px-3 py-2.5 ${
                           isBeingEdited ? 'bg-brand-50/60' : 'bg-white'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => void handleMovePaymentMethod(idx, -1)}
+                              className="rounded p-1 text-slate-500 transition hover:bg-[#EFEAE0] hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-25"
+                              title="Move up"
+                              aria-label={`Move ${method.name} up`}
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === paymentMethods.length - 1}
+                              onClick={() => void handleMovePaymentMethod(idx, 1)}
+                              className="rounded p-1 text-slate-500 transition hover:bg-[#EFEAE0] hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-25"
+                              title="Move down"
+                              aria-label={`Move ${method.name} down`}
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                           <span className="truncate text-xs font-bold text-slate-800">
                             {method.name}
                           </span>

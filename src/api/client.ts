@@ -241,6 +241,13 @@ export const ptaApi = {
       true
     ),
 
+  reorderFinanceCategories: (orderedIds: string[]) =>
+    request<FinanceCategoryItem[]>(
+      '/api/admin/finance-categories/reorder',
+      { method: 'PUT', body: JSON.stringify({ orderedIds }) },
+      true
+    ),
+
   createPaymentMethod: (name: string) =>
     request<PaymentMethodItem>(
       '/api/admin/payment-methods',
@@ -259,6 +266,13 @@ export const ptaApi = {
     request<{ ok: boolean }>(
       `/api/admin/payment-methods/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
+      true
+    ),
+
+  reorderPaymentMethods: (orderedIds: string[]) =>
+    request<PaymentMethodItem[]>(
+      '/api/admin/payment-methods/reorder',
+      { method: 'PUT', body: JSON.stringify({ orderedIds }) },
       true
     ),
 

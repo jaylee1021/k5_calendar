@@ -1092,6 +1092,31 @@ app.post('/api/admin/finance-categories', async (c) => {
   return c.json({ id, name }, 201);
 });
 
+app.put('/api/admin/finance-categories/reorder', async (c) => {
+  const db = c.env.DB;
+  const body = await c.req.json<{ orderedIds?: string[] }>().catch(() => ({ orderedIds: [] }));
+  const orderedIds = Array.isArray(body.orderedIds) ? body.orderedIds : [];
+  if (orderedIds.length === 0) {
+    return c.json({ error: 'orderedIds array is required.' }, 400);
+  }
+
+  const statements = orderedIds.map((id, idx) =>
+    db.prepare('UPDATE finance_categories SET sort_order = ? WHERE id = ?').bind(idx + 1, id)
+  );
+  await db.batch(statements);
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.reorder',
+    'category',
+    null,
+    'Reordered finance categories'
+  );
+
+  return c.json(await getAllFinanceCategories(db));
+});
+
 app.put('/api/admin/finance-categories/:id', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
@@ -1221,6 +1246,31 @@ app.post('/api/admin/payment-methods', async (c) => {
   );
 
   return c.json({ id, name }, 201);
+});
+
+app.put('/api/admin/payment-methods/reorder', async (c) => {
+  const db = c.env.DB;
+  const body = await c.req.json<{ orderedIds?: string[] }>().catch(() => ({ orderedIds: [] }));
+  const orderedIds = Array.isArray(body.orderedIds) ? body.orderedIds : [];
+  if (orderedIds.length === 0) {
+    return c.json({ error: 'orderedIds array is required.' }, 400);
+  }
+
+  const statements = orderedIds.map((id, idx) =>
+    db.prepare('UPDATE payment_methods SET sort_order = ? WHERE id = ?').bind(idx + 1, id)
+  );
+  await db.batch(statements);
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'category.reorder',
+    'category',
+    null,
+    'Reordered payment methods'
+  );
+
+  return c.json(await getAllPaymentMethods(db));
 });
 
 app.put('/api/admin/payment-methods/:id', async (c) => {
