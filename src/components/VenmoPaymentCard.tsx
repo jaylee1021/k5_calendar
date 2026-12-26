@@ -6,6 +6,7 @@ import {
   buildVenmoAppUrl,
   buildVenmoUniversalUrl,
   buildVenmoWebPayUrl,
+  formatVenmoMemo,
   generateQrDataUrl,
   isMobileDevice,
   normalizeVenmoHandle,
@@ -15,6 +16,7 @@ interface VenmoPaymentCardProps {
   payment: VenmoPaymentConfig;
   eventTitle: string;
   payerName?: string;
+  childName?: string;
   compact?: boolean;
 }
 
@@ -22,6 +24,7 @@ export function VenmoPaymentCard({
   payment,
   eventTitle,
   payerName,
+  childName,
   compact = false,
 }: VenmoPaymentCardProps) {
   const [autoQrUrl, setAutoQrUrl] = useState<string>('');
@@ -30,7 +33,7 @@ export function VenmoPaymentCard({
   const isMobile = isMobileDevice();
   const normalizedHandle = normalizeVenmoHandle(payment.venmoHandle);
   const baseMemo = payment.memo?.trim() || eventTitle;
-  const effectiveMemo = payerName?.trim() ? `${baseMemo} — ${payerName.trim()}` : baseMemo;
+  const effectiveMemo = formatVenmoMemo(baseMemo, childName, payerName);
   const venmoAppUrl = buildVenmoAppUrl({
     handle: normalizedHandle,
     amount: payment.amount,

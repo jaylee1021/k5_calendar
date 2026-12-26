@@ -69,6 +69,7 @@ export interface VenmoPaymentConfig {
   amount?: number; // Optional fixed dollar amount (e.g., 15)
   amountNote?: string; // Optional pricing description (e.g., "$15 per family")
   memo?: string; // Pre-filled Venmo note (defaults to event title)
+  memoFieldId?: string; // Optional custom question ID to include (e.g., child name); empty = auto-detect, '__none__' = parent only
   last4Digits?: string; // Optional last 4 phone digits if Venmo asks to verify
   customQrDataUrl?: string; // Optional uploaded QR image; if empty, QR is auto-generated dynamically
 }

@@ -177,6 +177,7 @@ export function AdminFormBuilderTab({
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentAmountNote, setPaymentAmountNote] = useState('');
   const [paymentMemo, setPaymentMemo] = useState('');
+  const [paymentMemoFieldId, setPaymentMemoFieldId] = useState('');
   const [paymentLast4, setPaymentLast4] = useState('');
   const [customQrDataUrl, setCustomQrDataUrl] = useState('');
   const [qrUploadError, setQrUploadError] = useState<string | null>(null);
@@ -245,6 +246,7 @@ export function AdminFormBuilderTab({
         );
         setPaymentAmountNote(existingForm.payment.amountNote ?? '');
         setPaymentMemo(existingForm.payment.memo ?? '');
+        setPaymentMemoFieldId(existingForm.payment.memoFieldId ?? '');
         setPaymentLast4(existingForm.payment.last4Digits ?? '');
         setCustomQrDataUrl(existingForm.payment.customQrDataUrl ?? '');
       } else {
@@ -255,6 +257,7 @@ export function AdminFormBuilderTab({
         setPaymentAmount('');
         setPaymentAmountNote('');
         setPaymentMemo(selectedEvent?.title ?? '');
+        setPaymentMemoFieldId('');
         setPaymentLast4(lastUsed?.last4Digits ?? '');
         setCustomQrDataUrl('');
       }
@@ -282,6 +285,7 @@ export function AdminFormBuilderTab({
       setPaymentAmount('');
       setPaymentAmountNote('');
       setPaymentMemo(selectedEvent.title);
+      setPaymentMemoFieldId('');
       setPaymentLast4(lastUsed?.last4Digits ?? '');
       setCustomQrDataUrl('');
     }
@@ -518,6 +522,7 @@ export function AdminFormBuilderTab({
                 : undefined,
             amountNote: paymentAmountNote.trim() || undefined,
             memo: paymentMemo.trim() || undefined,
+            memoFieldId: paymentMemoFieldId || undefined,
             last4Digits: paymentLast4.trim() || undefined,
             customQrDataUrl: customQrDataUrl || undefined,
           }
@@ -1347,6 +1352,37 @@ export function AdminFormBuilderTab({
                       className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
                     />
                   </div>
+                </div>
+
+                {/* Optional: Choose Child / Student Name question to include in Venmo Memo */}
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Include Child / Student Name in Memo
+                  </label>
+                  <select
+                    value={paymentMemoFieldId}
+                    onChange={(e) => setPaymentMemoFieldId(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-brand-600"
+                  >
+                    <option value="">
+                      Auto-detect Child / Student Name question + Parent Name (Recommended)
+                    </option>
+                    <option value="__none__">Parent Name only</option>
+                    {fields
+                      .filter((f) => f.label.trim() !== '' && f.type !== 'checkbox')
+                      .map((f) => (
+                        <option key={f.id} value={f.id}>
+                          Question: &ldquo;{f.label.trim()}&rdquo; + Parent Name
+                        </option>
+                      ))}
+                  </select>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Formats memo as{' '}
+                    <span className="font-mono text-slate-700">
+                      {paymentMemo.trim() || selectedEvent?.title || 'Event'} — Child (Parent)
+                    </span>
+                    . Gracefully omits any blank name.
+                  </p>
                 </div>
 
                 {/* Custom QR Upload Override */}

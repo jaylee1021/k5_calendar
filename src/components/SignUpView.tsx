@@ -21,6 +21,7 @@ import {
   formatEventDateRange,
   formatEventTimeRange,
 } from '../utils/format';
+import { resolveChildNameForMemo } from '../utils/venmo';
 import { VenmoPaymentCard } from './VenmoPaymentCard';
 
 interface SignUpViewProps {
@@ -86,6 +87,7 @@ export function SignUpView({
   const [fieldValues, setFieldValues] = useState<Record<string, string | boolean>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedName, setJustSubmittedName] = useState<string | null>(null);
+  const [justSubmittedChildName, setJustSubmittedChildName] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -95,6 +97,7 @@ export function SignUpView({
     setFieldValues({});
     setErrorMsg(null);
     setJustSubmittedName(null);
+    setJustSubmittedChildName('');
     setCopiedLink(false);
   }, [activeItem?.form.id]);
 
@@ -195,7 +198,13 @@ export function SignUpView({
         });
       }
 
+      const submittedChildName = resolveChildNameForMemo(
+        form.fields,
+        fieldValues,
+        form.payment?.memoFieldId
+      );
       setJustSubmittedName(submittedName);
+      setJustSubmittedChildName(submittedChildName);
       setRespondentName('');
       setRespondentEmail('');
       setSelectedSlotIds([]);
@@ -363,6 +372,7 @@ export function SignUpView({
                         payment={activeItem.form.payment}
                         eventTitle={activeItem.event.title}
                         payerName={justSubmittedName}
+                        childName={justSubmittedChildName}
                       />
                     )}
                   </div>
@@ -630,6 +640,11 @@ export function SignUpView({
                       payment={activeItem.form.payment}
                       eventTitle={activeItem.event.title}
                       payerName={respondentName}
+                      childName={resolveChildNameForMemo(
+                        activeItem.form.fields,
+                        fieldValues,
+                        activeItem.form.payment.memoFieldId
+                      )}
                     />
                   </div>
                 )}

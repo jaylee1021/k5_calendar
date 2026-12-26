@@ -1,4 +1,79 @@
 import QRCode from 'qrcode';
+import type { FormField } from '../types';
+
+/**
+ * Safely finds the Child / Student Name answer from form responses to include in the Venmo memo.
+ * - If memoFieldId === '__none__', returns '' (Parent Name only).
+ * - If memoFieldId matches a specific question ID, returns that answer.
+ * - Otherwise auto-detects a text/textarea question asking for a child/student/kid name.
+ * Never throws if fields or values are missing.
+ */
+export function resolveChildNameForMemo(
+  fields: FormField[] | undefined,
+  values: Record<string, string | boolean> | undefined,
+  memoFieldId?: string
+): string {
+  if (!fields || !values || memoFieldId === '__none__') return '';
+
+  const readStringValue = (fieldId: string): string => {
+    const raw = values[fieldId];
+    return typeof raw === 'string' ? raw.trim() : '';
+  };
+
+  if (memoFieldId && memoFieldId.trim()) {
+    return readStringValue(memoFieldId.trim());
+  }
+
+  // Auto-detect text/textarea fields asking for child/student/kid name
+  const textFields = fields.filter((f) => f.type === 'text' || f.type === 'textarea');
+  const explicitNameMatch = textFields.find((f) =>
+    /(child|children|student|kid|자녀|아이|학생).*(name|이름)|(name|이름).*(child|children|student|kid|자녀|아이|학생)/i.test(
+      f.label
+    )
+  );
+  if (explicitNameMatch) {
+    return readStringValue(explicitNameMatch.id);
+  }
+
+  // Fallback: label mentions child/student/kid and is NOT asking for grade, count, number, or age
+  const fallbackMatch = textFields.find(
+    (f) =>
+      /(child|children|student|kid|자녀|아이|학생)/i.test(f.label) &&
+      !/(grade|number|count|how many|age|학년|인원|몇\s*명)/i.test(f.label)
+  );
+  if (fallbackMatch) {
+    return readStringValue(fallbackMatch.id);
+  }
+
+  return '';
+}
+
+/**
+ * Formats the Venmo memo combining Event Memo + Child Name + Parent Name gracefully.
+ * Never errors if either or both names are missing.
+ */
+export function formatVenmoMemo(
+  baseMemo?: string,
+  childName?: string,
+  parentName?: string
+): string {
+  const base = (baseMemo ?? '').trim();
+  const child = (childName ?? '').trim();
+  const parent = (parentName ?? '').trim();
+
+  let personPart = '';
+  if (child && parent) {
+    personPart =
+      child.toLowerCase() === parent.toLowerCase() ? child : `${child} (${parent})`;
+  } else if (child) {
+    personPart = child;
+  } else if (parent) {
+    personPart = parent;
+  }
+
+  if (base && personPart) return `${base} — ${personPart}`;
+  return base || personPart;
+}
 
 /**
  * Normalizes a Venmo handle to always start with "@" and strip whitespace/URL prefixes.

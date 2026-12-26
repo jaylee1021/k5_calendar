@@ -872,6 +872,7 @@ app.post('/api/admin/forms', async (c) => {
               : undefined,
           amountNote: body.payment.amountNote?.trim() || undefined,
           memo: body.payment.memo?.trim() || undefined,
+          memoFieldId: body.payment.memoFieldId?.trim() || undefined,
           last4Digits: body.payment.last4Digits?.trim() || undefined,
           customQrDataUrl:
             body.payment.customQrDataUrl && body.payment.customQrDataUrl.startsWith('data:image/')
