@@ -1024,11 +1024,40 @@ export function AdminEventsTab({
                 );
               })}
             </div>
-            {timeFilter === 'past' && (
-              <span className="text-[11px] font-medium text-slate-500">
-                Sorted most recent first
-              </span>
-            )}
+            <div className="ml-auto flex items-center gap-2 text-xs">
+              {timeFilter === 'past' && totalPages <= 1 && (
+                <span className="text-[11px] font-medium text-slate-500">
+                  Sorted most recent first
+                </span>
+              )}
+              {totalPages > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+                  <span className="px-1 font-semibold text-slate-700 tabular-nums">
+                    {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Next page"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Event Category Filter Pills */}
