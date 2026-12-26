@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   ClipboardList,
   Edit3,
+  Filter,
   Plus,
   Repeat,
+  Search,
   Tag,
   Trash2,
   X,
@@ -92,6 +94,37 @@ export function AdminEventsTab({
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryColorId, setNewCategoryColorId] = useState(CATEGORY_COLOR_PRESETS[0].id);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  // Scheduled events filter state
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [eventSearch, setEventSearch] = useState<string>('');
+
+  const knownCategoryIds = useMemo(
+    () => new Set(eventCategories.map((c) => c.id)),
+    [eventCategories]
+  );
+
+  const uncategorizedCount = useMemo(
+    () => events.filter((e) => !knownCategoryIds.has(e.category)).length,
+    [events, knownCategoryIds]
+  );
+
+  const filteredEvents = useMemo(() => {
+    const q = eventSearch.trim().toLowerCase();
+    return events.filter((evt) => {
+      if (categoryFilter === '__other__') {
+        if (knownCategoryIds.has(evt.category)) return false;
+      } else if (categoryFilter !== 'all' && evt.category !== categoryFilter) {
+        return false;
+      }
+      if (q) {
+        const meta = getCategoryMeta(evt.category);
+        const haystack = `${evt.title} ${evt.location} ${evt.description} ${evt.organizer} ${meta.label}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [events, categoryFilter, eventSearch, knownCategoryIds, getCategoryMeta]);
 
   const toggleGrade = (grade: GradeLevel) => {
     setFormState((prev) => {
@@ -345,6 +378,9 @@ export function AdminEventsTab({
       await deleteEventCategory(catId);
       if (formState.category === catId) {
         setFormState((prev) => ({ ...prev, category: '' }));
+      }
+      if (categoryFilter === catId) {
+        setCategoryFilter('all');
       }
       setToast(`Removed category "${label}".`);
       setTimeout(() => setToast(null), 3500);
@@ -876,87 +912,183 @@ export function AdminEventsTab({
 
         {/* Existing Events List */}
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="font-display text-xl font-bold text-slate-900">
-                Scheduled Events ({events.length})
+                Scheduled Events ({filteredEvents.length}
+                {categoryFilter !== 'all' || eventSearch.trim() ? ` of ${events.length}` : ''})
               </h2>
               <p className="text-xs text-slate-500">
                 Edit details or attach a custom sign-up form to any event.
               </p>
             </div>
+            <div className="relative w-full sm:w-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={eventSearch}
+                onChange={(e) => setEventSearch(e.target.value)}
+                placeholder="Search events..."
+                className="w-full rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] py-1.5 pl-8 pr-7 text-xs text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
+              />
+              {eventSearch && (
+                <button
+                  type="button"
+                  onClick={() => setEventSearch('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Event Category Filter Pills */}
+          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-y border-[#EFEAE0] py-3">
+            <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <Filter className="h-3 w-3" />
+              Category:
+            </span>
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('all')}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                categoryFilter === 'all'
+                  ? 'bg-brand-800 text-white shadow-xs'
+                  : 'bg-[#F4F0E8] text-slate-700 hover:bg-[#E7E2D8]'
+              }`}
+            >
+              All ({events.length})
+            </button>
+            {eventCategories.map((cat) => {
+              const count = events.filter((e) => e.category === cat.id).length;
+              const isActive = categoryFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(isActive ? 'all' : cat.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                    isActive
+                      ? 'border-brand-800 bg-brand-800 text-white shadow-xs'
+                      : `${cat.bg} ${cat.text} ${cat.border} hover:opacity-85`
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${isActive ? 'bg-gold-400' : cat.dot}`}
+                  />
+                  {cat.label} ({count})
+                </button>
+              );
+            })}
+            {uncategorizedCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setCategoryFilter(categoryFilter === '__other__' ? 'all' : '__other__')
+                }
+                className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                  categoryFilter === '__other__'
+                    ? 'border-brand-800 bg-brand-800 text-white shadow-xs'
+                    : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                General ({uncategorizedCount})
+              </button>
+            )}
           </div>
 
           <div className="mt-4 space-y-3">
-            {events.map((evt) => {
-              const meta = getCategoryMeta(evt.category);
-              const existingForm = getFormByEventId(evt.id);
+            {filteredEvents.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] px-4 py-8 text-center">
+                <p className="text-sm font-semibold text-slate-700">
+                  No scheduled events match this filter.
+                </p>
+                {(categoryFilter !== 'all' || eventSearch.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter('all');
+                      setEventSearch('');
+                    }}
+                    className="mt-2 text-xs font-bold text-brand-700 hover:underline"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredEvents.map((evt) => {
+                const meta = getCategoryMeta(evt.category);
+                const existingForm = getFormByEventId(evt.id);
 
-              return (
-                <div
-                  key={evt.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4 transition hover:border-[#D6CFC2] sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
-                      >
-                        {meta.label}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-500">
-                        {formatEventDateRange(evt)} · {formatEventTimeShort(evt)}
-                      </span>
-                      {evt.recurrence && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
-                          <Repeat className="h-3 w-3" />
-                          {formatRecurrenceSummary(evt)}
+                return (
+                  <div
+                    key={evt.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-[#EFEAE0] bg-[#FCFBF8] p-4 transition hover:border-[#D6CFC2] sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.bg} ${meta.text} ${meta.border}`}
+                        >
+                          {meta.label}
                         </span>
-                      )}
+                        <span className="text-xs font-semibold text-slate-500">
+                          {formatEventDateRange(evt)} · {formatEventTimeShort(evt)}
+                        </span>
+                        {evt.recurrence && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                            <Repeat className="h-3 w-3" />
+                            {formatRecurrenceSummary(evt)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 truncate font-display text-base font-bold text-slate-900">
+                        {evt.title}
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {evt.location} · {formatGrades(evt.grades)}
+                      </div>
                     </div>
-                    <div className="mt-1 truncate font-display text-base font-bold text-slate-900">
-                      {evt.title}
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-500">
-                      {evt.location} · {formatGrades(evt.grades)}
-                    </div>
-                  </div>
 
-                  <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(evt)}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#D6CFC2] bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-[#F4F0E8] hover:text-slate-900 sm:px-2.5 sm:text-xs"
-                      title="Edit calendar event details"
-                    >
-                      <Edit3 className="h-3.5 w-3.5 shrink-0" />
-                      Edit Event
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenFormBuilderForEvent(evt.id)}
-                      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-semibold transition sm:px-2.5 sm:text-xs ${
-                        existingForm
-                          ? 'bg-brand-50 text-brand-800 hover:bg-brand-100'
-                          : 'border border-brand-200 bg-white text-brand-700 hover:bg-brand-50'
-                      }`}
-                    >
-                      <ClipboardList className="h-3.5 w-3.5 shrink-0" />
-                      {existingForm ? 'Edit Sign-Up Form' : '+ Sign-Up Form'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(evt)}
-                      className="ml-auto shrink-0 rounded-lg border border-[#E7E2D8] bg-white p-1.5 text-rose-600 hover:bg-rose-50 sm:ml-0"
-                      title="Delete event"
-                      aria-label="Delete event"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(evt)}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#D6CFC2] bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-[#F4F0E8] hover:text-slate-900 sm:px-2.5 sm:text-xs"
+                        title="Edit calendar event details"
+                      >
+                        <Edit3 className="h-3.5 w-3.5 shrink-0" />
+                        Edit Event
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenFormBuilderForEvent(evt.id)}
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-semibold transition sm:px-2.5 sm:text-xs ${
+                          existingForm
+                            ? 'bg-brand-50 text-brand-800 hover:bg-brand-100'
+                            : 'border border-brand-200 bg-white text-brand-700 hover:bg-brand-50'
+                        }`}
+                      >
+                        <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+                        {existingForm ? 'Edit Sign-Up Form' : '+ Sign-Up Form'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(evt)}
+                        className="ml-auto shrink-0 rounded-lg border border-[#E7E2D8] bg-white p-1.5 text-rose-600 hover:bg-rose-50 sm:ml-0"
+                        title="Delete event"
+                        aria-label="Delete event"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       </div>
