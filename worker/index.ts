@@ -607,12 +607,13 @@ app.post('/api/admin/events', async (c) => {
   const id = generateServerId('evt');
   const endDate = body.endDate && body.endDate > body.date ? body.endDate : null;
   const grades = body.grades?.length ? body.grades : ['K', '1st', '2nd', '3rd', '4th', '5th'];
+  const cost = body.cost?.trim() || null;
   const recurrenceJson = body.recurrence ? JSON.stringify(body.recurrence) : null;
 
   await db
     .prepare(
-      `INSERT INTO events (id, title, date, end_date, all_day, start_time, end_time, location, category, grades_json, description, organizer, recurrence_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO events (id, title, date, end_date, all_day, start_time, end_time, location, category, grades_json, description, organizer, cost, recurrence_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       id,
@@ -627,6 +628,7 @@ app.post('/api/admin/events', async (c) => {
       JSON.stringify(grades),
       body.description?.trim() ?? '',
       body.organizer?.trim() || 'PTA Board',
+      cost,
       recurrenceJson
     )
     .run();
@@ -652,12 +654,13 @@ app.put('/api/admin/events/:id', async (c) => {
   const updates = await c.req.json<Partial<Omit<PTAEvent, 'id'>>>();
   const merged = { ...mapEventRow(existing), ...updates };
   const endDate = merged.endDate && merged.endDate > merged.date ? merged.endDate : null;
+  const cost = merged.cost?.trim() || null;
   const recurrenceJson = merged.recurrence ? JSON.stringify(merged.recurrence) : null;
 
   await db
     .prepare(
       `UPDATE events
-       SET title = ?, date = ?, end_date = ?, all_day = ?, start_time = ?, end_time = ?, location = ?, category = ?, grades_json = ?, description = ?, organizer = ?, recurrence_json = ?
+       SET title = ?, date = ?, end_date = ?, all_day = ?, start_time = ?, end_time = ?, location = ?, category = ?, grades_json = ?, description = ?, organizer = ?, cost = ?, recurrence_json = ?
        WHERE id = ?`
     )
     .bind(
@@ -672,6 +675,7 @@ app.put('/api/admin/events/:id', async (c) => {
       JSON.stringify(merged.grades),
       merged.description ?? '',
       merged.organizer || 'PTA Board',
+      cost,
       recurrenceJson,
       id
     )

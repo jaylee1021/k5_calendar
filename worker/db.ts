@@ -38,6 +38,7 @@ export interface EventRow {
   grades_json: string;
   description: string;
   organizer: string;
+  cost?: string | null;
   recurrence_json?: string | null;
 }
 
@@ -180,6 +181,7 @@ export function mapEventRow(row: EventRow): PTAEvent {
     grades: safeParse<GradeLevel[]>(row.grades_json, ['K', '1st', '2nd', '3rd', '4th', '5th']),
     description: row.description,
     organizer: row.organizer,
+    cost: row.cost ? row.cost : undefined,
     recurrence,
   };
 }

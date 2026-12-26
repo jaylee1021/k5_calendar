@@ -33,6 +33,7 @@ export interface PTAEvent {
   grades: GradeLevel[];
   description: string;
   organizer: string;
+  cost?: string; // Optional price/cost text (e.g., "Free", "$15 per family", "$10/child")
   recurrence?: EventRecurrence;
 }
 

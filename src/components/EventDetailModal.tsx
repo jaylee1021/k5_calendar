@@ -3,6 +3,7 @@ import {
   Calendar as CalendarIcon,
   ClipboardCheck,
   Clock,
+  DollarSign,
   Download,
   Edit3,
   GraduationCap,
@@ -16,6 +17,7 @@ import { usePTA } from '../context/PTAContext';
 import type { PTAEvent } from '../types';
 import {
   downloadICS,
+  formatCurrency,
   formatEventDateRange,
   formatEventTimeRange,
   formatGrades,
@@ -53,6 +55,15 @@ export function EventDetailModal({
   const totalCapacity = allSlotsCapped
     ? form!.slots.reduce((acc, s) => acc + (s.capacity ?? 0), 0)
     : 0;
+
+  const displayCost =
+    event.cost?.trim() ||
+    (form?.payment?.enabled
+      ? form.payment.amountNote?.trim() ||
+        (typeof form.payment.amount === 'number' && form.payment.amount > 0
+          ? formatCurrency(form.payment.amount)
+          : '')
+      : '');
 
   return (
     <div
@@ -135,6 +146,15 @@ export function EventDetailModal({
                 <div className="font-semibold">{formatGrades(event.grades)}</div>
               </div>
             </div>
+            {displayCost && (
+              <div className="flex items-start gap-2.5 text-slate-700 sm:col-span-2">
+                <DollarSign className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <div>
+                  <div className="text-xs font-medium text-slate-500">Cost / Fee</div>
+                  <div className="font-semibold text-emerald-900">{displayCost}</div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div>

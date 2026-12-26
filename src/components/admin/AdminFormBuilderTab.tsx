@@ -1336,6 +1336,21 @@ export function AdminFormBuilderTab({
                     if (checked && !paymentMemo.trim() && selectedEvent) {
                       setPaymentMemo(selectedEvent.title);
                     }
+                    if (
+                      checked &&
+                      selectedEvent?.cost &&
+                      selectedEvent.cost.trim().toLowerCase() !== 'free'
+                    ) {
+                      if (!paymentAmountNote.trim()) {
+                        setPaymentAmountNote(selectedEvent.cost.trim());
+                      }
+                      const pureNumMatch = selectedEvent.cost
+                        .trim()
+                        .match(/^\$?\s*(\d+(?:\.\d{1,2})?)$/);
+                      if (!paymentAmount.trim() && pureNumMatch) {
+                        setPaymentAmount(pureNumMatch[1]);
+                      }
+                    }
                   }}
                   className="h-4 w-4 accent-[#008CFF]"
                 />
