@@ -93,7 +93,6 @@ export function AdminEventsTab({
   const [formState, setFormState] = useState(emptyEventForm);
   const [toast, setToast] = useState<string | null>(null);
   const appliedEditIdRef = useRef<string | null>(null);
-  const formCardRef = useRef<HTMLDivElement | null>(null);
 
   // Add / Edit Category modal state
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -233,14 +232,6 @@ export function AdminEventsTab({
       recurrence,
     };
 
-    const scrollToFormTop = () => {
-      if (formCardRef.current) {
-        formCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    };
-
     try {
       if (editingId) {
         await updateEvent(editingId, payload);
@@ -252,11 +243,9 @@ export function AdminEventsTab({
       }
 
       setFormState(emptyEventForm);
-      scrollToFormTop();
       setTimeout(() => setToast(null), 4500);
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Failed to save event.');
-      scrollToFormTop();
     }
   };
 
@@ -471,10 +460,7 @@ export function AdminEventsTab({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Add / Edit Event Form */}
       <div className="lg:col-span-5">
-        <div
-          ref={formCardRef}
-          className="scroll-mt-24 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs"
-        >
+        <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-xl font-bold text-slate-900">
               <CalendarPlus className="h-5 w-5 text-brand-700" />
@@ -490,13 +476,6 @@ export function AdminEventsTab({
               </button>
             )}
           </div>
-
-          {toast && (
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              {toast}
-            </div>
-          )}
 
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <div>
@@ -922,6 +901,23 @@ export function AdminEventsTab({
                 className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
               />
             </div>
+
+            {toast && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  {toast}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setToast(null)}
+                  className="shrink-0 text-emerald-700 hover:text-emerald-900"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
             <button
               type="submit"
