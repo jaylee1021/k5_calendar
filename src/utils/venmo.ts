@@ -49,29 +49,59 @@ export function resolveChildNameForMemo(
 }
 
 /**
- * Formats the Venmo memo combining Event Memo + Child Name + Parent Name gracefully.
- * Never errors if either or both names are missing.
+ * Safely finds the Student Grade answer from form responses to include in the Venmo memo.
+ * Matches select/text fields whose label mentions "grade" or "학년".
+ * Never throws if fields or values are missing.
+ */
+export function resolveStudentGradeForMemo(
+  fields: FormField[] | undefined,
+  values: Record<string, string | boolean> | undefined
+): string {
+  if (!fields || !values) return '';
+
+  const gradeField = fields.find(
+    (f) =>
+      f.type !== 'checkbox' &&
+      /(grade|학년)/i.test(f.label)
+  );
+  if (!gradeField) return '';
+
+  const raw = values[gradeField.id];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/**
+ * Formats the Venmo memo combining Event Memo + Child Name, Grade (Parent Name) gracefully.
+ * e.g. "K5 VBS - Jay, 3rd Grade (Sarah Lee)"
+ * Never errors if any or all of child name, grade, or parent name are missing.
  */
 export function formatVenmoMemo(
   baseMemo?: string,
   childName?: string,
-  parentName?: string
+  parentName?: string,
+  studentGrade?: string
 ): string {
   const base = (baseMemo ?? '').trim();
   const child = (childName ?? '').trim();
   const parent = (parentName ?? '').trim();
+  const grade = (studentGrade ?? '').trim();
+
+  const childAndGrade =
+    child && grade ? `${child}, ${grade}` : child || grade;
 
   let personPart = '';
-  if (child && parent) {
+  if (childAndGrade && parent) {
     personPart =
-      child.toLowerCase() === parent.toLowerCase() ? child : `${child} (${parent})`;
-  } else if (child) {
-    personPart = child;
+      !grade && child && child.toLowerCase() === parent.toLowerCase()
+        ? child
+        : `${childAndGrade} (${parent})`;
+  } else if (childAndGrade) {
+    personPart = childAndGrade;
   } else if (parent) {
     personPart = parent;
   }
 
-  if (base && personPart) return `${base} — ${personPart}`;
+  if (base && personPart) return `${base} - ${personPart}`;
   return base || personPart;
 }
 

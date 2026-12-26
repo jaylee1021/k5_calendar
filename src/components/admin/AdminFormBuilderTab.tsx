@@ -1379,9 +1379,9 @@ export function AdminFormBuilderTab({
                   <p className="mt-1 text-[11px] text-slate-500">
                     Formats memo as{' '}
                     <span className="font-mono text-slate-700">
-                      {paymentMemo.trim() || selectedEvent?.title || 'Event'} — Child (Parent)
+                      {paymentMemo.trim() || selectedEvent?.title || 'Event'} - Child, Grade (Parent)
                     </span>
-                    . Gracefully omits any blank name.
+                    . Gracefully omits any blank field.
                   </p>
                 </div>
 

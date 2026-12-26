@@ -17,6 +17,7 @@ interface VenmoPaymentCardProps {
   eventTitle: string;
   payerName?: string;
   childName?: string;
+  studentGrade?: string;
   compact?: boolean;
 }
 
@@ -25,6 +26,7 @@ export function VenmoPaymentCard({
   eventTitle,
   payerName,
   childName,
+  studentGrade,
   compact = false,
 }: VenmoPaymentCardProps) {
   const [autoQrUrl, setAutoQrUrl] = useState<string>('');
@@ -33,7 +35,7 @@ export function VenmoPaymentCard({
   const isMobile = isMobileDevice();
   const normalizedHandle = normalizeVenmoHandle(payment.venmoHandle);
   const baseMemo = payment.memo?.trim() || eventTitle;
-  const effectiveMemo = formatVenmoMemo(baseMemo, childName, payerName);
+  const effectiveMemo = formatVenmoMemo(baseMemo, childName, payerName, studentGrade);
   const venmoAppUrl = buildVenmoAppUrl({
     handle: normalizedHandle,
     amount: payment.amount,

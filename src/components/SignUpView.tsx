@@ -21,7 +21,7 @@ import {
   formatEventDateRange,
   formatEventTimeRange,
 } from '../utils/format';
-import { resolveChildNameForMemo } from '../utils/venmo';
+import { resolveChildNameForMemo, resolveStudentGradeForMemo } from '../utils/venmo';
 import { VenmoPaymentCard } from './VenmoPaymentCard';
 
 interface SignUpViewProps {
@@ -88,6 +88,7 @@ export function SignUpView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justSubmittedName, setJustSubmittedName] = useState<string | null>(null);
   const [justSubmittedChildName, setJustSubmittedChildName] = useState<string>('');
+  const [justSubmittedGrade, setJustSubmittedGrade] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -98,6 +99,7 @@ export function SignUpView({
     setErrorMsg(null);
     setJustSubmittedName(null);
     setJustSubmittedChildName('');
+    setJustSubmittedGrade('');
     setCopiedLink(false);
   }, [activeItem?.form.id]);
 
@@ -203,8 +205,10 @@ export function SignUpView({
         fieldValues,
         form.payment?.memoFieldId
       );
+      const submittedGrade = resolveStudentGradeForMemo(form.fields, fieldValues);
       setJustSubmittedName(submittedName);
       setJustSubmittedChildName(submittedChildName);
+      setJustSubmittedGrade(submittedGrade);
       setRespondentName('');
       setRespondentEmail('');
       setSelectedSlotIds([]);
@@ -373,6 +377,7 @@ export function SignUpView({
                         eventTitle={activeItem.event.title}
                         payerName={justSubmittedName}
                         childName={justSubmittedChildName}
+                        studentGrade={justSubmittedGrade}
                       />
                     )}
                   </div>
@@ -644,6 +649,10 @@ export function SignUpView({
                         activeItem.form.fields,
                         fieldValues,
                         activeItem.form.payment.memoFieldId
+                      )}
+                      studentGrade={resolveStudentGradeForMemo(
+                        activeItem.form.fields,
+                        fieldValues
                       )}
                     />
                   </div>
