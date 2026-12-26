@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -35,6 +35,8 @@ import {
 import { EventDetailModal } from './EventDetailModal';
 
 interface CalendarViewProps {
+  initialEventId?: string | null;
+  onClearInitialEvent?: () => void;
   onOpenSignUp: (eventId: string) => void;
   onGoToAdminEvents: () => void;
   onCreateFormInAdmin: (eventId: string) => void;
@@ -44,6 +46,8 @@ interface CalendarViewProps {
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function CalendarView({
+  initialEventId = null,
+  onClearInitialEvent,
   onOpenSignUp,
   onGoToAdminEvents,
   onCreateFormInAdmin,
@@ -60,6 +64,26 @@ export function CalendarView({
   const [gradeFilter, setGradeFilter] = useState<GradeLevel | 'all'>('all');
   const [selectedEvent, setSelectedEvent] = useState<PTAEvent | null>(null);
   const [selectedMobileDate, setSelectedMobileDate] = useState<string>(todayStr);
+  const appliedInitialEventIdRef = useRef<string | null>(null);
+
+  // Jump straight to an event's month and open its detail modal when linked via /?event=<id>
+  useEffect(() => {
+    if (!initialEventId) {
+      appliedInitialEventIdRef.current = null;
+      return;
+    }
+    if (appliedInitialEventIdRef.current === initialEventId) return;
+    const match = events.find((e) => e.id === initialEventId);
+    if (!match) return;
+    appliedInitialEventIdRef.current = initialEventId;
+    const [y, m] = match.date.split('-').map(Number);
+    if (!Number.isNaN(y) && !Number.isNaN(m)) {
+      setViewYear(y);
+      setViewMonth(m - 1);
+    }
+    setSelectedMobileDate(match.date);
+    setSelectedEvent(match);
+  }, [initialEventId, events]);
 
   useEffect(() => {
     if (
@@ -727,7 +751,10 @@ export function CalendarView({
 
       <EventDetailModal
         event={selectedEvent}
-        onClose={() => setSelectedEvent(null)}
+        onClose={() => {
+          setSelectedEvent(null);
+          onClearInitialEvent?.();
+        }}
         onOpenSignUp={onOpenSignUp}
         onCreateFormInAdmin={onCreateFormInAdmin}
         onEditEventInAdmin={onEditEventInAdmin}

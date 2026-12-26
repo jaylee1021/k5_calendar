@@ -1,12 +1,15 @@
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Calendar as CalendarIcon,
+  Check,
   ClipboardCheck,
   Clock,
   DollarSign,
   Download,
   Edit3,
   GraduationCap,
+  Link2,
   MapPin,
   Repeat,
   Settings,
@@ -40,8 +43,24 @@ export function EventDetailModal({
   onEditEventInAdmin,
 }: EventDetailModalProps) {
   const { getFormByEventId, getCategoryMeta, submissions, isAdminAuthenticated } = usePTA();
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    setCopiedLink(false);
+  }, [event?.id]);
 
   if (!event) return null;
+
+  const handleCopyEventLink = async () => {
+    const shareUrl = `${window.location.origin}/?event=${encodeURIComponent(event.id)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      window.prompt('Copy event link:', shareUrl);
+    }
+  };
 
   const meta = getCategoryMeta(event.category);
   const form = getFormByEventId(event.id);
@@ -221,14 +240,34 @@ export function EventDetailModal({
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] bg-[#FAF8F4] px-6 py-3.5">
-          <button
-            type="button"
-            onClick={() => downloadICS(event)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F4F0E8]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Add to Calendar (.ics)
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadICS(event)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F4F0E8]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Add to Calendar (.ics)
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyEventLink()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6CFC2] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-[#F4F0E8]"
+              title="Copy direct link to this event on the calendar"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  Copied!
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3.5 w-3.5" />
+                  Copy Link
+                </>
+              )}
+            </button>
+          </div>
           <div className="flex items-center gap-2">
             {isAdminAuthenticated && (
               <button

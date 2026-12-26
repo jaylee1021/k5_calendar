@@ -34,6 +34,7 @@ interface AdminPortalProps {
   scrollToSubmissions?: boolean;
   onTabChange?: (tab: AdminTab, formEventId?: string | null) => void;
   onOpenLiveSignUp?: (eventId: string) => void;
+  onViewEventOnCalendar?: (eventId: string) => void;
 }
 
 export function AdminPortal({
@@ -44,6 +45,7 @@ export function AdminPortal({
   scrollToSubmissions = false,
   onTabChange,
   onOpenLiveSignUp,
+  onViewEventOnCalendar,
 }: AdminPortalProps) {
   const {
     events,
@@ -493,6 +495,7 @@ export function AdminPortal({
         <AdminEventsTab
           initialEditEventId={initialEditEventId}
           onOpenFormBuilderForEvent={handleOpenFormBuilderForEvent}
+          onViewEventOnCalendar={onViewEventOnCalendar}
         />
       )}
       {activeTab === 'forms' && (

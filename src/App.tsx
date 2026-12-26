@@ -9,6 +9,7 @@ import type { NavSection } from './types';
 
 interface RouteState {
   section: NavSection;
+  calendarEventId?: string | null;
   signUpEventId: string | null;
   adminTab: AdminTab;
   adminFormEventId: string | null;
@@ -65,6 +66,7 @@ function parseRouteFromLocation(): RouteState {
 
   return {
     section: 'calendar',
+    calendarEventId: eventParam,
     signUpEventId: null,
     adminTab: 'events',
     adminFormEventId: null,
@@ -96,7 +98,9 @@ function buildUrlFromRoute(route: RouteState): string {
     }
     return base;
   }
-  return '/';
+  return route.calendarEventId
+    ? `/?event=${encodeURIComponent(route.calendarEventId)}`
+    : '/';
 }
 
 function PTAAppShell() {
@@ -128,6 +132,16 @@ function PTAAppShell() {
       section,
       signUpEventId: null,
       adminTab: section === 'admin' ? route.adminTab : 'events',
+      adminFormEventId: null,
+    });
+  };
+
+  const handleOpenEventOnCalendar = (eventId: string | null) => {
+    navigate({
+      section: 'calendar',
+      calendarEventId: eventId,
+      signUpEventId: null,
+      adminTab: 'events',
       adminFormEventId: null,
     });
   };
@@ -166,6 +180,13 @@ function PTAAppShell() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {route.section === 'calendar' && (
           <CalendarView
+            initialEventId={route.calendarEventId}
+            onClearInitialEvent={() => {
+              if (route.calendarEventId) {
+                window.history.replaceState(null, '', '/');
+                setRoute((prev) => ({ ...prev, calendarEventId: null }));
+              }
+            }}
             onOpenSignUp={handleOpenSignUpForEvent}
             onGoToAdminEvents={() => handleGoToAdmin('events')}
             onCreateFormInAdmin={(eventId) => handleGoToAdmin('forms', eventId)}
@@ -202,6 +223,7 @@ function PTAAppShell() {
             scrollToSubmissions={route.scrollToSubmissions}
             onTabChange={(tab, eventId) => handleGoToAdmin(tab, eventId ?? null)}
             onOpenLiveSignUp={handleOpenSignUpForEvent}
+            onViewEventOnCalendar={(eventId) => handleOpenEventOnCalendar(eventId)}
           />
         )}
       </main>
