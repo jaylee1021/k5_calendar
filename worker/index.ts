@@ -340,7 +340,7 @@ app.use('/api/admin/*', async (c, next) => {
 // ============================================================================
 app.get('/api/admin/audit-logs', async (c) => {
   const { results } = await c.env.DB.prepare(
-    'SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200'
+    'SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 500'
   ).all<AuditLogRow>();
   return c.json((results ?? []).map(mapAuditLogRow));
 });

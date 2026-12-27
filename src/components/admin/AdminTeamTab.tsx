@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
   History,
@@ -43,6 +45,8 @@ const ENTITY_LABELS: Record<AuditEntityType, { label: string; style: string }> =
   school_year: { label: 'School Year', style: 'bg-amber-50 text-amber-800 border-amber-200' },
   admin_user: { label: 'Board Admin', style: 'bg-slate-100 text-slate-700 border-slate-300' },
 };
+
+const LOG_PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 
 function formatDateTime(iso?: string): string {
   if (!iso) return 'Never';
@@ -91,9 +95,11 @@ export function AdminTeamTab() {
   const [editError, setEditError] = useState<string | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-  // Activity log filters
+  // Activity log filters & pagination
   const [entityFilter, setEntityFilter] = useState<'all' | AuditEntityType>('all');
   const [memberFilter, setMemberFilter] = useState<string>('all');
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [isRefreshingLogs, setIsRefreshingLogs] = useState(false);
 
   useEffect(() => {
@@ -125,6 +131,18 @@ export function AdminTeamTab() {
       return true;
     });
   }, [auditLogs, entityFilter, memberFilter]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [entityFilter, memberFilter, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIndex = (safePage - 1) * pageSize;
+  const paginatedLogs = useMemo(
+    () => filteredLogs.slice(pageStartIndex, pageStartIndex + pageSize),
+    [filteredLogs, pageStartIndex, pageSize]
+  );
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -578,6 +596,66 @@ export function AdminTeamTab() {
           })}
         </div>
 
+        {/* Pagination & Page Size Toolbar */}
+        {filteredLogs.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] pt-3 text-xs">
+            <span className="text-slate-500">
+              Showing{' '}
+              <strong className="text-slate-700">
+                {pageStartIndex + 1}–{Math.min(pageStartIndex + pageSize, filteredLogs.length)}
+              </strong>{' '}
+              of <strong className="text-slate-700">{filteredLogs.length}</strong>{' '}
+              {filteredLogs.length === 1 ? 'entry' : 'entries'}
+            </span>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 text-slate-600">
+                <span className="font-medium">Show:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  aria-label="Entries per page"
+                  className="rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
+                >
+                  {LOG_PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {totalPages > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+                  <span className="px-1 font-semibold text-slate-700 tabular-nums">
+                    {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Next page"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Log Entries */}
         {filteredLogs.length === 0 ? (
           <div className="mt-6 rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] py-10 text-center">
@@ -588,45 +666,82 @@ export function AdminTeamTab() {
             </p>
           </div>
         ) : (
-          <div className="mt-4 divide-y divide-[#EFEAE0] overflow-hidden rounded-xl border border-[#E7E2D8]">
-            {filteredLogs.map((log) => {
-              const entityMeta = ENTITY_LABELS[log.entityType] ?? {
-                label: log.entityType,
-                style: 'bg-slate-100 text-slate-700 border-slate-200',
-              };
-              return (
-                <div
-                  key={log.id}
-                  className="flex flex-col justify-between gap-2 bg-white px-4 py-3 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${entityMeta.style}`}
-                      >
-                        {entityMeta.label}
-                      </span>
-                      <span className="text-sm font-medium text-slate-900">{log.summary}</span>
+          <>
+            <div className="mt-3 divide-y divide-[#EFEAE0] overflow-hidden rounded-xl border border-[#E7E2D8]">
+              {paginatedLogs.map((log) => {
+                const entityMeta = ENTITY_LABELS[log.entityType] ?? {
+                  label: log.entityType,
+                  style: 'bg-slate-100 text-slate-700 border-slate-200',
+                };
+                return (
+                  <div
+                    key={log.id}
+                    className="flex flex-col justify-between gap-2 bg-white px-4 py-3 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${entityMeta.style}`}
+                        >
+                          {entityMeta.label}
+                        </span>
+                        <span className="text-sm font-medium text-slate-900">{log.summary}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        <span>by</span>
+                        <span className="font-semibold text-slate-700">{log.adminName}</span>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                            ROLE_BADGE_STYLES[log.adminRole] ?? 'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {ADMIN_ROLE_LABELS[log.adminRole] ?? log.adminRole}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                      <span>by</span>
-                      <span className="font-semibold text-slate-700">{log.adminName}</span>
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                          ROLE_BADGE_STYLES[log.adminRole] ?? 'bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        {ADMIN_ROLE_LABELS[log.adminRole] ?? log.adminRole}
-                      </span>
+                    <div className="shrink-0 text-xs text-slate-500 sm:text-right">
+                      {formatDateTime(log.createdAt)}
                     </div>
                   </div>
-                  <div className="shrink-0 text-xs text-slate-500 sm:text-right">
-                    {formatDateTime(log.createdAt)}
-                  </div>
+                );
+              })}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] pt-4 text-xs">
+                <span className="text-slate-500">
+                  Showing{' '}
+                  <strong className="text-slate-700">
+                    {pageStartIndex + 1}–{Math.min(pageStartIndex + pageSize, filteredLogs.length)}
+                  </strong>{' '}
+                  of <strong className="text-slate-700">{filteredLogs.length}</strong> entries
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+                  <span className="px-2 font-semibold text-slate-700 tabular-nums">
+                    Page {safePage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -745,3 +860,4 @@ export function AdminTeamTab() {
     </div>
   );
 }
+
