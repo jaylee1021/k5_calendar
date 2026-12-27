@@ -1537,7 +1537,7 @@ export function AdminFormBuilderTab({
                       type="text"
                       value={paymentAmountNote}
                       onChange={(e) => setPaymentAmountNote(e.target.value)}
-                      placeholder="e.g., $15 per family or $5 per child"
+                      placeholder="e.g., 15 per family or 5 per child"
                       className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
                     />
                   </div>

@@ -884,7 +884,7 @@ export function AdminEventsTab({
                   type="text"
                   value={formState.cost}
                   onChange={(e) => setFormState({ ...formState, cost: e.target.value })}
-                  placeholder="e.g., Free, $15/family, $10/child"
+                  placeholder="e.g., Free, 15/family, 10/child"
                   className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
                 />
               </div>

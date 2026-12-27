@@ -440,7 +440,7 @@ export function SignUpView({
                     {activeDisplayCost && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
                         <DollarSign className="h-3.5 w-3.5 text-emerald-700" />
-                        {activeDisplayCost}
+                        {activeDisplayCost.replace(/^\$\s*/, '')}
                       </span>
                     )}
                     {activeItem.form.payment?.enabled && (
