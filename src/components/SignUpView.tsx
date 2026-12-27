@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
-  DollarSign,
   Edit3,
   Link2,
   Lock,
@@ -439,8 +438,8 @@ export function SignUpView({
                     </span>
                     {activeDisplayCost && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                        <DollarSign className="h-3.5 w-3.5 text-emerald-700" />
-                        {activeDisplayCost.replace(/^\$\s*/, '')}
+                        <span className="font-medium text-emerald-700">Cost:</span>
+                        {activeDisplayCost}
                       </span>
                     )}
                     {activeItem.form.payment?.enabled && (
