@@ -70,22 +70,16 @@ export function SignUpView({
       .sort((a, b) => a.event.date.localeCompare(b.event.date));
   }, [signUpForms, eventMap]);
 
-  const upcomingFormItems = useMemo(
-    () => allFormItems.filter((item) => !isPastEvent(item.event, todayStr)),
-    [allFormItems, todayStr]
-  );
-
-  const pastFormCount = allFormItems.length - upcomingFormItems.length;
-
-  const [showPastForms, setShowPastForms] = useState<boolean>(() => {
+  const formItems = useMemo(() => {
+    const upcoming = allFormItems.filter((item) => !isPastEvent(item.event, todayStr));
     if (initialEventId) {
-      const target = events.find((e) => e.id === initialEventId);
-      if (target && isPastEvent(target, todayStr)) return true;
+      const linked = allFormItems.find((item) => item.event.id === initialEventId);
+      if (linked && !upcoming.some((item) => item.form.id === linked.form.id)) {
+        return [linked, ...upcoming];
+      }
     }
-    return false;
-  });
-
-  const formItems = showPastForms ? allFormItems : upcomingFormItems;
+    return upcoming;
+  }, [allFormItems, todayStr, initialEventId]);
 
   const [selectedFormId, setSelectedFormId] = useState<string>(() => {
     if (initialEventId) {
@@ -95,19 +89,15 @@ export function SignUpView({
     return formItems[0]?.form.id ?? '';
   });
 
-  // Sync if user navigated here from a specific event (including past event direct link)
+  // Sync if user navigated here from a specific event
   useEffect(() => {
     if (initialEventId) {
-      const targetEvt = events.find((e) => e.id === initialEventId);
-      if (targetEvt && isPastEvent(targetEvt, todayStr)) {
-        setShowPastForms(true);
-      }
       const match = signUpForms.find((f) => f.eventId === initialEventId);
       if (match) setSelectedFormId(match.id);
     }
-  }, [initialEventId, signUpForms, events, todayStr]);
+  }, [initialEventId, signUpForms]);
 
-  // Keep selectedFormId synced when toggling past events on/off
+  // Keep selectedFormId synced if the active form list changes
   useEffect(() => {
     if (formItems.length > 0 && !formItems.some((i) => i.form.id === selectedFormId)) {
       setSelectedFormId(formItems[0].form.id);
@@ -279,7 +269,7 @@ export function SignUpView({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {/* Event Selector Dropdown (compact on phone & desktop) */}
-      {(formItems.length > 0 || pastFormCount > 0) && (
+      {(formItems.length > 0 || isAdminAuthenticated) && (
         <div className="flex flex-col gap-2 rounded-2xl border border-[#E7E2D8] bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <label
             htmlFor="signup-event-select"
@@ -302,11 +292,12 @@ export function SignUpView({
             >
               {formItems.map(({ form, event }) => {
                 const past = isPastEvent(event, todayStr);
+                const closed = past || !isSignUpFormOpen(form, todayStr);
                 return (
                   <option key={form.id} value={form.id}>
                     {formatDateShort(event.date)} — {event.title}
                     {past ? ' [Past]' : ''}
-                    {!isSignUpFormOpen(form, todayStr) ? ' (Closed)' : ''}
+                    {closed ? ' (Closed)' : ''}
                   </option>
                 );
               })}
@@ -315,18 +306,6 @@ export function SignUpView({
             <span className="flex-1 text-xs font-medium text-slate-500">
               No upcoming event sign-ups right now.
             </span>
-          )}
-
-          {pastFormCount > 0 && (
-            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E7E2D8] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]">
-              <input
-                type="checkbox"
-                checked={showPastForms}
-                onChange={(e) => setShowPastForms(e.target.checked)}
-                className="h-3.5 w-3.5 accent-brand-700"
-              />
-              Show past ({pastFormCount})
-            </label>
           )}
 
           {isAdminAuthenticated && (
@@ -346,36 +325,25 @@ export function SignUpView({
         <div className="rounded-2xl border border-[#E7E2D8] bg-white p-12 text-center shadow-xs">
           <ClipboardCheck className="mx-auto h-10 w-10 text-slate-300" />
           <h2 className="mt-3 font-display text-xl font-bold text-slate-900">
-            {pastFormCount > 0 ? 'No Upcoming Event Sign-Ups' : 'No Event Sign-Up Forms Yet'}
+            No Upcoming Event Sign-Ups
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            {pastFormCount > 0
-              ? `All ${pastFormCount} sign-up form${pastFormCount === 1 ? ' is' : 's are'} for past events.`
-              : isAdminAuthenticated
-              ? 'Create a custom sign-up form for any calendar event in the Admin Portal.'
+            {isAdminAuthenticated
+              ? 'Create a custom sign-up form for any upcoming calendar event in the Admin Portal.'
               : 'Check back soon for upcoming K5 volunteer opportunities and family RSVPs.'}
           </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            {pastFormCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowPastForms(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-[#EFEAE0]"
-              >
-                Show {pastFormCount} Past Sign-Up{pastFormCount === 1 ? '' : 's'}
-              </button>
-            )}
-            {isAdminAuthenticated && (
+          {isAdminAuthenticated && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={onGoToAdminFormBuilder}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
               >
                 <Plus className="h-4 w-4" />
-                {pastFormCount > 0 ? 'New Sign-Up Form' : 'Create First Sign-Up Form'}
+                New Sign-Up Form
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         activeItem && (
@@ -474,19 +442,24 @@ export function SignUpView({
                   </div>
                 </div>
 
-                {!isSignUpFormOpen(activeItem.form, todayStr) ? (
+                {isPastEvent(activeItem.event, todayStr) ||
+                !isSignUpFormOpen(activeItem.form, todayStr) ? (
                   <div className="p-8 text-center">
                     <Lock className="mx-auto h-8 w-8 text-slate-400" />
                     <p className="mt-2 font-display text-lg font-bold text-slate-800">
-                      {activeItem.form.isOpen &&
-                      isSignUpDeadlinePassed(activeItem.form.deadline, todayStr)
+                      {isPastEvent(activeItem.event, todayStr)
+                        ? 'This event has already passed'
+                        : activeItem.form.isOpen &&
+                          isSignUpDeadlinePassed(activeItem.form.deadline, todayStr)
                         ? 'The sign-up deadline has passed'
                         : 'Sign-ups are currently closed for this event'}
                     </p>
                     <p className="mt-1 text-sm text-slate-500">
-                      {activeItem.form.isOpen &&
-                      isSignUpDeadlinePassed(activeItem.form.deadline, todayStr) &&
-                      activeItem.form.deadline
+                      {isPastEvent(activeItem.event, todayStr)
+                        ? `Sign-ups are closed. Please contact ${activeItem.event.organizer} if you have questions.`
+                        : activeItem.form.isOpen &&
+                          isSignUpDeadlinePassed(activeItem.form.deadline, todayStr) &&
+                          activeItem.form.deadline
                         ? `Sign-ups closed after ${formatDateLong(activeItem.form.deadline)}. Please contact ${activeItem.event.organizer} if you have questions.`
                         : `Please contact ${activeItem.event.organizer} if you'd still like to help out!`}
                     </p>
