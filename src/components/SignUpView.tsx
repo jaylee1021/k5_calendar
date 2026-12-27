@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
   CalendarDays,
   Check,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  DollarSign,
   Edit3,
   Link2,
   Lock,
@@ -16,6 +18,7 @@ import {
 import { usePTA } from '../context/PTAContext';
 import type { SignUpForm } from '../types';
 import {
+  formatCurrency,
   formatDateLong,
   formatDateShort,
   formatEventDateRange,
@@ -159,6 +162,22 @@ export function SignUpView({
     );
     setErrorMsg(null);
   };
+
+  const venmoCardRef = useRef<HTMLDivElement | null>(null);
+
+  const activeDisplayCost = useMemo(() => {
+    if (!activeItem) return '';
+    return (
+      activeItem.event.cost?.trim() ||
+      (activeItem.form.payment?.enabled
+        ? activeItem.form.payment.amountNote?.trim() ||
+          (typeof activeItem.form.payment.amount === 'number' &&
+          activeItem.form.payment.amount > 0
+            ? formatCurrency(activeItem.form.payment.amount)
+            : '')
+        : '')
+    );
+  }, [activeItem]);
 
   const activeSubmissions = useMemo(() => {
     if (!activeItem) return [];
@@ -418,6 +437,27 @@ export function SignUpView({
                       <MapPin className="h-3.5 w-3.5 text-brand-700" />
                       {activeItem.event.location}
                     </span>
+                    {activeDisplayCost && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
+                        <DollarSign className="h-3.5 w-3.5 text-emerald-700" />
+                        {activeDisplayCost}
+                      </span>
+                    )}
+                    {activeItem.form.payment?.enabled && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          venmoCardRef.current?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center',
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0074DE] underline-offset-2 transition hover:underline"
+                      >
+                        Pay via Venmo
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -697,7 +737,10 @@ export function SignUpView({
 
                 {/* Always-visible Venmo Payment Card anchored at the bottom */}
                 {activeItem.form.payment?.enabled && (
-                  <div className="border-t border-[#EFEAE0] bg-[#FCFBF8] px-6 py-5">
+                  <div
+                    ref={venmoCardRef}
+                    className="border-t border-[#EFEAE0] bg-[#FCFBF8] px-6 py-5"
+                  >
                     <VenmoPaymentCard
                       payment={activeItem.form.payment}
                       eventTitle={activeItem.event.title}
