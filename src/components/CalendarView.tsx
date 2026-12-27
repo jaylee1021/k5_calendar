@@ -60,6 +60,7 @@ export function CalendarView({
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
   const [viewMode, setViewMode] = useState<'month' | 'list'>('month');
+  const [agendaScope, setAgendaScope] = useState<'upcoming' | 'past'>('upcoming');
   const [categoryFilter, setCategoryFilter] = useState<EventCategory | 'all'>('all');
   const [gradeFilter, setGradeFilter] = useState<GradeLevel | 'all'>('all');
   const [selectedEvent, setSelectedEvent] = useState<PTAEvent | null>(null);
@@ -211,6 +212,12 @@ export function CalendarView({
   const upcomingEvents = useMemo(() => {
     return agendaEvents.filter((e) => getEventEndDate(e) >= todayStr);
   }, [agendaEvents, todayStr]);
+
+  const pastAgendaEvents = useMemo(() => {
+    return agendaEvents.filter((e) => getEventEndDate(e) < todayStr).reverse();
+  }, [agendaEvents, todayStr]);
+
+  const visibleAgendaEvents = agendaScope === 'upcoming' ? upcomingEvents : pastAgendaEvents;
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -601,24 +608,74 @@ export function CalendarView({
           ) : (
             /* Agenda List View */
             <div className="space-y-3">
-              {filteredEvents.length === 0 ? (
+              {pastAgendaEvents.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-xl border border-[#E7E2D8] bg-white p-1 text-xs shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => setAgendaScope('upcoming')}
+                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                        agendaScope === 'upcoming'
+                          ? 'bg-brand-700 text-white shadow-2xs'
+                          : 'text-slate-600 hover:bg-[#FAF8F4]'
+                      }`}
+                    >
+                      Upcoming ({upcomingEvents.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAgendaScope('past')}
+                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                        agendaScope === 'past'
+                          ? 'bg-brand-700 text-white shadow-2xs'
+                          : 'text-slate-600 hover:bg-[#FAF8F4]'
+                      }`}
+                    >
+                      Past ({pastAgendaEvents.length})
+                    </button>
+                  </div>
+                  {agendaScope === 'past' && (
+                    <span className="text-xs font-medium text-slate-500">
+                      Most recent first
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {visibleAgendaEvents.length === 0 ? (
                 <div className="rounded-2xl border border-[#E7E2D8] bg-white p-12 text-center">
                   <p className="font-display text-lg font-bold text-slate-800">
-                    No events match your filters
+                    {agendaScope === 'upcoming'
+                      ? 'No upcoming events match your filters'
+                      : 'No past events match your filters'}
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
-                    Try clearing the grade or category filter to see all PTA events.
+                    {agendaScope === 'upcoming' && pastAgendaEvents.length > 0
+                      ? `All ${pastAgendaEvents.length} matching event${pastAgendaEvents.length === 1 ? ' has' : 's have'} already passed.`
+                      : 'Try clearing the grade or category filter to see all PTA events.'}
                   </p>
+                  {agendaScope === 'upcoming' && pastAgendaEvents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAgendaScope('past')}
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-[#EFEAE0]"
+                    >
+                      View {pastAgendaEvents.length} Past Event{pastAgendaEvents.length === 1 ? '' : 's'}
+                    </button>
+                  )}
                 </div>
               ) : (
-                agendaEvents.map((evt) => {
+                visibleAgendaEvents.map((evt) => {
                   const meta = getCategoryMeta(evt.category);
                   const hasOpenForm = formEventIds.has(evt.id);
+                  const isPast = getEventEndDate(evt) < todayStr;
                   return (
                     <div
                       key={evt.id}
                       onClick={() => setSelectedEvent(evt)}
-                      className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs transition hover:border-brand-300 hover:shadow-sm sm:flex-row sm:items-center"
+                      className={`flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs transition hover:border-brand-300 hover:shadow-sm sm:flex-row sm:items-center ${
+                        isPast ? 'opacity-85' : ''
+                      }`}
                     >
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -628,6 +685,11 @@ export function CalendarView({
                             <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
                             {meta.label}
                           </span>
+                          {isPast && (
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                              Past
+                            </span>
+                          )}
                           {evt.grades.length > 0 && (
                             <span className="rounded-full bg-[#F4F0E8] px-2.5 py-0.5 text-xs font-medium text-slate-700">
                               {formatGrades(evt.grades)}
