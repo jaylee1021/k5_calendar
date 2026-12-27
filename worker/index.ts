@@ -257,6 +257,12 @@ app.post('/api/submissions', async (c) => {
   if (!form.isOpen) {
     return c.json({ error: 'This sign-up form is currently closed.' }, 400);
   }
+  const todayPacific = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Los_Angeles',
+  }).format(new Date());
+  if (form.deadline && form.deadline.trim() < todayPacific) {
+    return c.json({ error: 'The sign-up deadline for this event has passed.' }, 400);
+  }
 
   if (body.slotId) {
     const slot = form.slots.find((s) => s.id === body.slotId);

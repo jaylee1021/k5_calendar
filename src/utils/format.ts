@@ -1,4 +1,4 @@
-import { ALL_GRADES, type GradeLevel, type PTAEvent } from '../types';
+import { ALL_GRADES, type GradeLevel, type PTAEvent, type SignUpForm } from '../types';
 import { buildICSRRule } from './recurrence';
 
 export function formatCurrency(amount: number): string {
@@ -62,6 +62,28 @@ export function isPastEvent(
     return Boolean(event.recurrence.untilDate && event.recurrence.untilDate < todayStr);
   }
   return getEventEndDate(event) < todayStr;
+}
+
+/**
+ * True when a sign-up form has a deadline date and today is strictly after that date
+ * (remains open through the end of the deadline date itself).
+ */
+export function isSignUpDeadlinePassed(
+  deadline?: string,
+  todayStr: string = getTodayLocalDateStr()
+): boolean {
+  const clean = deadline?.trim();
+  return Boolean(clean && clean < todayStr);
+}
+
+/**
+ * Effective open status for a sign-up form: must be marked open AND not past its deadline.
+ */
+export function isSignUpFormOpen(
+  form: Pick<SignUpForm, 'isOpen' | 'deadline'>,
+  todayStr: string = getTodayLocalDateStr()
+): boolean {
+  return form.isOpen && !isSignUpDeadlinePassed(form.deadline, todayStr);
 }
 
 export function isMultiDayEvent(

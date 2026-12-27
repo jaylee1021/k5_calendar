@@ -26,6 +26,7 @@ import {
   formatGrades,
   getEventDateSpan,
   getEventEndDate,
+  isSignUpFormOpen,
 } from '../utils/format';
 import {
   expandEventOccurrencesInRange,
@@ -100,8 +101,13 @@ export function CalendarView({
   }, [eventCategories, categoryFilter]);
 
   const formEventIds = useMemo(
-    () => new Set(signUpForms.filter((f) => f.isOpen).map((f) => f.eventId)),
-    [signUpForms]
+    () =>
+      new Set(
+        signUpForms
+          .filter((f) => isSignUpFormOpen(f, todayStr))
+          .map((f) => f.eventId)
+      ),
+    [signUpForms, todayStr]
   );
 
   const filteredEvents = useMemo(() => {

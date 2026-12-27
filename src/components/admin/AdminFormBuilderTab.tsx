@@ -32,6 +32,8 @@ import {
   generateId,
   getTodayLocalDateStr,
   isPastEvent,
+  isSignUpDeadlinePassed,
+  isSignUpFormOpen,
 } from '../../utils/format';
 import { compressUploadedQrFile, normalizeVenmoHandle } from '../../utils/venmo';
 import { VenmoPaymentCard } from '../VenmoPaymentCard';
@@ -893,7 +895,7 @@ export function AdminFormBuilderTab({
                   <option key={evt.id} value={evt.id}>
                     {formatEventDateRange(evt)} — {evt.title}
                     {past ? ' [Past]' : ''}
-                    {form && !form.isOpen ? ' (Closed)' : ''}
+                    {form && !isSignUpFormOpen(form, todayStr) ? ' (Closed)' : ''}
                   </option>
                 );
               })}
@@ -968,12 +970,16 @@ export function AdminFormBuilderTab({
               {existingForm ? (
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    isOpen
+                    isOpen && !isSignUpDeadlinePassed(deadline, todayStr)
                       ? 'bg-emerald-100 text-emerald-800'
                       : 'bg-slate-200 text-slate-700'
                   }`}
                 >
-                  {isOpen ? 'Open' : 'Closed'}
+                  {isOpen
+                    ? isSignUpDeadlinePassed(deadline, todayStr)
+                      ? 'Closed (Deadline Passed)'
+                      : 'Open'
+                    : 'Closed'}
                 </span>
               ) : (
                 <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
@@ -1050,6 +1056,11 @@ export function AdminFormBuilderTab({
                   onChange={(e) => setDeadline(e.target.value)}
                   className="w-full rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-sm outline-none focus:border-brand-600"
                 />
+                {isOpen && isSignUpDeadlinePassed(deadline, todayStr) && (
+                  <p className="mt-1 text-[11px] font-semibold text-amber-800">
+                    Deadline passed — sign-ups are automatically closed until you clear or extend this date.
+                  </p>
+                )}
               </div>
             </div>
 

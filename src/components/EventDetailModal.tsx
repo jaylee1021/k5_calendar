@@ -24,6 +24,8 @@ import {
   formatEventDateRange,
   formatEventTimeRange,
   formatGrades,
+  isSignUpDeadlinePassed,
+  isSignUpFormOpen,
 } from '../utils/format';
 import { formatRecurrenceSummary } from '../utils/recurrence';
 
@@ -201,7 +203,11 @@ export function EventDetailModal({
                     {form.title}
                   </div>
                   <p className="mt-0.5 text-xs text-brand-800/80">
-                    {form.isOpen ? 'Sign-ups are open' : 'Sign-ups currently closed'}
+                    {isSignUpFormOpen(form)
+                      ? 'Sign-ups are open'
+                      : form.isOpen && isSignUpDeadlinePassed(form.deadline)
+                      ? 'Sign-up deadline passed'
+                      : 'Sign-ups currently closed'}
                     {totalCapacity > 0
                       ? ` · ${eventSubmissions.length} of ${totalCapacity} spots filled`
                       : ` · ${eventSubmissions.length} sign-up${eventSubmissions.length === 1 ? '' : 's'} received`}

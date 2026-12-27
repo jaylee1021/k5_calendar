@@ -24,6 +24,8 @@ import {
   formatEventTimeRange,
   getTodayLocalDateStr,
   isPastEvent,
+  isSignUpDeadlinePassed,
+  isSignUpFormOpen,
 } from '../utils/format';
 import { resolveChildNameForMemo, resolveStudentGradeForMemo } from '../utils/venmo';
 import { VenmoPaymentCard } from './VenmoPaymentCard';
@@ -198,8 +200,12 @@ export function SignUpView({
     if (!activeItem || isSubmitting) return;
     const { form, event } = activeItem;
 
-    if (!form.isOpen) {
-      setErrorMsg('This sign-up form is currently closed.');
+    if (!isSignUpFormOpen(form, todayStr)) {
+      setErrorMsg(
+        isSignUpDeadlinePassed(form.deadline, todayStr)
+          ? 'The sign-up deadline for this event has passed.'
+          : 'This sign-up form is currently closed.'
+      );
       return;
     }
     if (!respondentName.trim() || !respondentEmail.trim()) {
@@ -300,7 +306,7 @@ export function SignUpView({
                   <option key={form.id} value={form.id}>
                     {formatDateShort(event.date)} — {event.title}
                     {past ? ' [Past]' : ''}
-                    {!form.isOpen ? ' (Closed)' : ''}
+                    {!isSignUpFormOpen(form, todayStr) ? ' (Closed)' : ''}
                   </option>
                 );
               })}
@@ -383,8 +389,16 @@ export function SignUpView({
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {activeItem.form.deadline && (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                        Sign up by {formatDateLong(activeItem.form.deadline)}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          isSignUpDeadlinePassed(activeItem.form.deadline, todayStr)
+                            ? 'bg-slate-200 text-slate-700'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {isSignUpDeadlinePassed(activeItem.form.deadline, todayStr)
+                          ? `Deadline passed (${formatDateLong(activeItem.form.deadline)})`
+                          : `Sign up by ${formatDateLong(activeItem.form.deadline)}`}
                       </span>
                     )}
                     <button
@@ -460,14 +474,21 @@ export function SignUpView({
                   </div>
                 </div>
 
-                {!activeItem.form.isOpen ? (
+                {!isSignUpFormOpen(activeItem.form, todayStr) ? (
                   <div className="p-8 text-center">
                     <Lock className="mx-auto h-8 w-8 text-slate-400" />
                     <p className="mt-2 font-display text-lg font-bold text-slate-800">
-                      Sign-ups are currently closed for this event
+                      {activeItem.form.isOpen &&
+                      isSignUpDeadlinePassed(activeItem.form.deadline, todayStr)
+                        ? 'The sign-up deadline has passed'
+                        : 'Sign-ups are currently closed for this event'}
                     </p>
                     <p className="mt-1 text-sm text-slate-500">
-                      Please contact {activeItem.event.organizer} if you'd still like to help out!
+                      {activeItem.form.isOpen &&
+                      isSignUpDeadlinePassed(activeItem.form.deadline, todayStr) &&
+                      activeItem.form.deadline
+                        ? `Sign-ups closed after ${formatDateLong(activeItem.form.deadline)}. Please contact ${activeItem.event.organizer} if you have questions.`
+                        : `Please contact ${activeItem.event.organizer} if you'd still like to help out!`}
                     </p>
                   </div>
                 ) : (

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
 import type { NavSection } from '../types';
+import { isSignUpFormOpen } from '../utils/format';
 
 interface NavbarProps {
   activeSection: NavSection;
@@ -14,7 +15,7 @@ interface NavbarProps {
 
 export function Navbar({ activeSection, onNavigate }: NavbarProps) {
   const { signUpForms, events, currentSchoolYear } = usePTA();
-  const openFormsCount = signUpForms.filter((f) => f.isOpen).length;
+  const openFormsCount = signUpForms.filter((f) => isSignUpFormOpen(f)).length;
 
   const navItems: {
     id: NavSection;
