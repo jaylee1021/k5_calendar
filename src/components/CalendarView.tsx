@@ -34,6 +34,8 @@ import {
 } from '../utils/recurrence';
 import { EventDetailModal } from './EventDetailModal';
 
+const AGENDA_PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+
 interface CalendarViewProps {
   initialEventId?: string | null;
   onClearInitialEvent?: () => void;
@@ -61,6 +63,8 @@ export function CalendarView({
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
   const [viewMode, setViewMode] = useState<'month' | 'list'>('month');
   const [agendaScope, setAgendaScope] = useState<'upcoming' | 'past'>('upcoming');
+  const [agendaPageSize, setAgendaPageSize] = useState<number>(10);
+  const [agendaPage, setAgendaPage] = useState<number>(1);
   const [categoryFilter, setCategoryFilter] = useState<EventCategory | 'all'>('all');
   const [gradeFilter, setGradeFilter] = useState<GradeLevel | 'all'>('all');
   const [selectedEvent, setSelectedEvent] = useState<PTAEvent | null>(null);
@@ -218,6 +222,18 @@ export function CalendarView({
   }, [agendaEvents, todayStr]);
 
   const visibleAgendaEvents = agendaScope === 'upcoming' ? upcomingEvents : pastAgendaEvents;
+
+  useEffect(() => {
+    setAgendaPage(1);
+  }, [agendaScope, categoryFilter, gradeFilter, agendaPageSize]);
+
+  const agendaTotalPages = Math.max(1, Math.ceil(visibleAgendaEvents.length / agendaPageSize));
+  const safeAgendaPage = Math.min(agendaPage, agendaTotalPages);
+  const agendaStartIndex = (safeAgendaPage - 1) * agendaPageSize;
+  const paginatedAgendaEvents = useMemo(
+    () => visibleAgendaEvents.slice(agendaStartIndex, agendaStartIndex + agendaPageSize),
+    [visibleAgendaEvents, agendaStartIndex, agendaPageSize]
+  );
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -608,36 +624,95 @@ export function CalendarView({
           ) : (
             /* Agenda List View */
             <div className="space-y-3">
-              {pastAgendaEvents.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-[#E7E2D8] bg-white p-1 text-xs shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setAgendaScope('upcoming')}
-                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                        agendaScope === 'upcoming'
-                          ? 'bg-brand-700 text-white shadow-2xs'
-                          : 'text-slate-600 hover:bg-[#FAF8F4]'
-                      }`}
-                    >
-                      Upcoming ({upcomingEvents.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAgendaScope('past')}
-                      className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                        agendaScope === 'past'
-                          ? 'bg-brand-700 text-white shadow-2xs'
-                          : 'text-slate-600 hover:bg-[#FAF8F4]'
-                      }`}
-                    >
-                      Past ({pastAgendaEvents.length})
-                    </button>
+              {(pastAgendaEvents.length > 0 || visibleAgendaEvents.length > 0) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {pastAgendaEvents.length > 0 && (
+                      <div className="inline-flex rounded-xl border border-[#E7E2D8] bg-white p-1 shadow-2xs">
+                        <button
+                          type="button"
+                          onClick={() => setAgendaScope('upcoming')}
+                          className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                            agendaScope === 'upcoming'
+                              ? 'bg-brand-700 text-white shadow-2xs'
+                              : 'text-slate-600 hover:bg-[#FAF8F4]'
+                          }`}
+                        >
+                          Upcoming ({upcomingEvents.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAgendaScope('past')}
+                          className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                            agendaScope === 'past'
+                              ? 'bg-brand-700 text-white shadow-2xs'
+                              : 'text-slate-600 hover:bg-[#FAF8F4]'
+                          }`}
+                        >
+                          Past ({pastAgendaEvents.length})
+                        </button>
+                      </div>
+                    )}
+                    {visibleAgendaEvents.length > 0 && (
+                      <span className="text-slate-500">
+                        Showing{' '}
+                        <strong className="text-slate-700">
+                          {agendaStartIndex + 1}–
+                          {Math.min(agendaStartIndex + agendaPageSize, visibleAgendaEvents.length)}
+                        </strong>{' '}
+                        of <strong className="text-slate-700">{visibleAgendaEvents.length}</strong>{' '}
+                        {visibleAgendaEvents.length === 1 ? 'event' : 'events'}
+                        {agendaScope === 'past' ? ' · Most recent first' : ''}
+                      </span>
+                    )}
                   </div>
-                  {agendaScope === 'past' && (
-                    <span className="text-xs font-medium text-slate-500">
-                      Most recent first
-                    </span>
+
+                  {visibleAgendaEvents.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 text-slate-600">
+                        <span className="font-medium">Show:</span>
+                        <select
+                          value={agendaPageSize}
+                          onChange={(e) => setAgendaPageSize(Number(e.target.value))}
+                          aria-label="Events per page"
+                          className="rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
+                        >
+                          {AGENDA_PAGE_SIZE_OPTIONS.map((size) => (
+                            <option key={size} value={size}>
+                              {size}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {agendaTotalPages > 1 && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={safeAgendaPage <= 1}
+                            onClick={() => setAgendaPage((p) => Math.max(1, p - 1))}
+                            className="inline-flex items-center gap-0.5 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                            aria-label="Previous page"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                            Prev
+                          </button>
+                          <span className="px-1 font-semibold text-slate-700 tabular-nums">
+                            {safeAgendaPage} / {agendaTotalPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={safeAgendaPage >= agendaTotalPages}
+                            onClick={() => setAgendaPage((p) => Math.min(agendaTotalPages, p + 1))}
+                            className="inline-flex items-center gap-0.5 rounded-lg border border-[#D6CFC2] bg-white px-2 py-1 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                            aria-label="Next page"
+                          >
+                            Next
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -665,7 +740,8 @@ export function CalendarView({
                   )}
                 </div>
               ) : (
-                visibleAgendaEvents.map((evt) => {
+                <>
+                  {paginatedAgendaEvents.map((evt) => {
                   const meta = getCategoryMeta(evt.category);
                   const hasOpenForm = formEventIds.has(evt.id);
                   const isPast = getEventEndDate(evt) < todayStr;
@@ -745,7 +821,45 @@ export function CalendarView({
                       </div>
                     </div>
                   );
-                })
+                  })}
+
+                  {agendaTotalPages > 1 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E7E2D8] bg-white px-4 py-3 text-xs shadow-2xs">
+                      <span className="text-slate-500">
+                        Showing{' '}
+                        <strong className="text-slate-700">
+                          {agendaStartIndex + 1}–
+                          {Math.min(agendaStartIndex + agendaPageSize, visibleAgendaEvents.length)}
+                        </strong>{' '}
+                        of <strong className="text-slate-700">{visibleAgendaEvents.length}</strong>{' '}
+                        events
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={safeAgendaPage <= 1}
+                          onClick={() => setAgendaPage((p) => Math.max(1, p - 1))}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                          Prev
+                        </button>
+                        <span className="px-2 font-semibold text-slate-700 tabular-nums">
+                          Page {safeAgendaPage} of {agendaTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safeAgendaPage >= agendaTotalPages}
+                          onClick={() => setAgendaPage((p) => Math.min(agendaTotalPages, p + 1))}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-white px-2.5 py-1.5 font-semibold text-slate-700 transition hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Next
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
