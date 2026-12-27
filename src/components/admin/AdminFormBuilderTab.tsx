@@ -8,7 +8,6 @@ import {
   ClipboardCheck,
   Clock,
   Copy,
-  DollarSign,
   Download,
   ExternalLink,
   Eye,
@@ -1354,8 +1353,7 @@ export function AdminFormBuilderTab({
           <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-                  <DollarSign className="h-4 w-4 text-[#008CFF]" />
+                <h3 className="font-display text-lg font-bold text-slate-900">
                   4. Event Payment — Venmo (Optional)
                 </h3>
                 <p className="text-xs text-slate-500">
