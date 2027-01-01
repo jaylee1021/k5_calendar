@@ -13,6 +13,7 @@ interface RouteState {
   calendarEventId?: string | null;
   signUpEventId: string | null;
   tournamentId?: string | null;
+  tournamentMode?: 'list' | 'create' | 'detail' | 'edit';
   adminTab: AdminTab;
   adminFormEventId: string | null;
   adminFormMode?: 'edit' | 'create';
@@ -39,11 +40,24 @@ function parseRouteFromLocation(): RouteState {
     };
   }
 
+  if (pathname === '/tournament/new') {
+    return {
+      section: 'tournament',
+      signUpEventId: null,
+      tournamentId: null,
+      tournamentMode: 'create',
+      adminTab: 'events',
+      adminFormEventId: null,
+      adminEditEventId: null,
+    };
+  }
+
   if (pathname === '/tournament') {
     return {
       section: 'tournament',
       signUpEventId: null,
       tournamentId: idParam,
+      tournamentMode: idParam ? (editParam === '1' ? 'edit' : 'detail') : 'list',
       adminTab: 'events',
       adminFormEventId: null,
       adminEditEventId: null,
@@ -95,9 +109,15 @@ function buildUrlFromRoute(route: RouteState): string {
       : '/signups';
   }
   if (route.section === 'tournament') {
-    return route.tournamentId
-      ? `/tournament?id=${encodeURIComponent(route.tournamentId)}`
-      : '/tournament';
+    if (route.tournamentMode === 'create') {
+      return '/tournament/new';
+    }
+    if (route.tournamentId) {
+      return route.tournamentMode === 'edit'
+        ? `/tournament?id=${encodeURIComponent(route.tournamentId)}&edit=1`
+        : `/tournament?id=${encodeURIComponent(route.tournamentId)}`;
+    }
+    return '/tournament';
   }
   if (route.section === 'finance') {
     return '/finance';
@@ -150,6 +170,8 @@ function PTAAppShell() {
     navigate({
       section,
       signUpEventId: null,
+      tournamentId: null,
+      tournamentMode: section === 'tournament' ? 'list' : undefined,
       adminTab: section === 'admin' ? route.adminTab : 'events',
       adminFormEventId: null,
     });
@@ -174,11 +196,15 @@ function PTAAppShell() {
     });
   };
 
-  const handleOpenTournament = (tournamentId: string | null) => {
+  const handleNavigateTournament = (
+    mode: 'list' | 'create' | 'detail' | 'edit',
+    tournamentId: string | null = null
+  ) => {
     navigate({
       section: 'tournament',
       signUpEventId: null,
       tournamentId,
+      tournamentMode: mode,
       adminTab: 'events',
       adminFormEventId: null,
     });
@@ -241,8 +267,9 @@ function PTAAppShell() {
 
         {route.section === 'tournament' && (
           <TournamentView
-            initialTournamentId={route.tournamentId}
-            onSelectTournament={handleOpenTournament}
+            mode={route.tournamentMode ?? (route.tournamentId ? 'detail' : 'list')}
+            tournamentId={route.tournamentId ?? null}
+            onNavigateTournament={handleNavigateTournament}
             onGoToAdminLogin={() => handleGoToAdmin('events')}
           />
         )}
