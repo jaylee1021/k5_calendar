@@ -66,11 +66,41 @@ export function getMatchAdvancersCount(match: TournamentMatch): number {
 }
 
 /**
- * True when all required winners for this match have been selected (or it's a BYE).
+ * Number of teams to rank/select in this match:
+ * - Non-final matches: advancersCount (1 default, or 2 for Top-2 multi-team games)
+ * - Multi-team Final (3 or 4 teams): all slots (so 1st, 2nd, 3rd, 4th place can all be picked)
  */
-export function isMatchComplete(match: TournamentMatch): boolean {
+export function getMatchSelectionLimit(
+  match: TournamentMatch,
+  isFinalRound: boolean
+): number {
+  const slotCount = getMatchTeamIds(match).length;
+  if (isFinalRound && slotCount > 2) {
+    return slotCount;
+  }
+  return getMatchAdvancersCount(match);
+}
+
+/**
+ * Formats 1 -> "1st", 2 -> "2nd", 3 -> "3rd", 4 -> "4th".
+ */
+export function formatOrdinalPlace(rank: number): string {
+  if (rank === 1) return '1st';
+  if (rank === 2) return '2nd';
+  if (rank === 3) return '3rd';
+  return `${rank}th`;
+}
+
+/**
+ * True when all required winners/placements for this match have been selected (or it's a BYE).
+ */
+export function isMatchComplete(
+  match: TournamentMatch,
+  isFinalRound = false
+): boolean {
   if (match.isBye) return true;
-  return getMatchWinnerIds(match).length >= getMatchAdvancersCount(match);
+  const limit = getMatchSelectionLimit(match, isFinalRound);
+  return getMatchWinnerIds(match).length >= limit;
 }
 
 function syncLegacyMatchFields(match: TournamentMatch): void {
@@ -239,7 +269,11 @@ export function generateBracketMatches(
 
   const round0Matches: TournamentMatch[] = round0Buckets.map((teamIds, mIdx) => {
     const isFinal = round0GameCount === 1;
-    const matchAdvancers = isFinal ? 1 : Math.min(adv, Math.max(1, teamIds.length - 1));
+    const matchAdvancers = isFinal
+      ? teamIds.length > 2
+        ? teamIds.length
+        : 1
+      : Math.min(adv, Math.max(1, teamIds.length - 1));
     const match: TournamentMatch = {
       id: `r0-m${mIdx}`,
       roundIndex: 0,
@@ -273,7 +307,11 @@ export function generateBracketMatches(
 
     const nextMatches: TournamentMatch[] = nextSlotCounts.map((slotCount, mIdx) => {
       const isFinal = nextGameCount === 1;
-      const matchAdvancers = isFinal ? 1 : Math.min(adv, Math.max(1, slotCount - 1));
+      const matchAdvancers = isFinal
+        ? slotCount > 2
+          ? slotCount
+          : 1
+        : Math.min(adv, Math.max(1, slotCount - 1));
       const match: TournamentMatch = {
         id: `r${nextRoundIdx}-m${mIdx}`,
         roundIndex: nextRoundIdx,
@@ -387,21 +425,23 @@ export function selectMatchWinner(
   // Require every slot in the game to be filled before recording winners
   if (teamIds.some((id) => !id)) return cloned;
 
-  const advancersCount = getMatchAdvancersCount(target);
+  const maxRound = Math.max(...cloned.map((m) => m.roundIndex));
+  const isFinalRound = target.roundIndex === maxRound;
+  const selectionLimit = getMatchSelectionLimit(target, isFinalRound);
   const currentWinners = getMatchWinnerIds(target);
   let nextWinners: string[];
 
-  if (advancersCount === 1) {
+  if (selectionLimit === 1) {
     // Clicking the current winner undoes it; clicking another team switches winner immediately
     nextWinners = currentWinners[0] === chosenTeamId ? [] : [chosenTeamId];
   } else {
     if (currentWinners.includes(chosenTeamId)) {
-      // Undo this team's advancing spot
+      // Undo this team's placement
       nextWinners = currentWinners.filter((id) => id !== chosenTeamId);
-    } else if (currentWinners.length < advancersCount) {
+    } else if (currentWinners.length < selectionLimit) {
       nextWinners = [...currentWinners, chosenTeamId];
     } else {
-      // Already at max winners: require clicking an existing winner to undo first
+      // Already at max selections: require clicking an existing ranked team to undo first
       return cloned;
     }
   }
@@ -453,7 +493,7 @@ export function selectMatchWinner(
 }
 
 /**
- * Returns the tournament champion team ID if the Final match has a winner.
+ * Returns the tournament champion team ID if the Final match has a 1st-place winner.
  */
 export function getTournamentChampionId(matches: TournamentMatch[]): string | null {
   if (matches.length === 0) return null;
@@ -461,6 +501,24 @@ export function getTournamentChampionId(matches: TournamentMatch[]): string | nu
   const finalMatch = matches.find((m) => m.roundIndex === maxRound);
   if (!finalMatch) return null;
   return getMatchWinnerIds(finalMatch)[0] ?? null;
+}
+
+/**
+ * Returns ordered Final placements ([1st, 2nd, 3rd, 4th]) for the Final match.
+ * For a classic 2-team Final, automatically includes the runner-up as 2nd place once 1st is picked.
+ */
+export function getFinalStandingsIds(matches: TournamentMatch[]): string[] {
+  if (matches.length === 0) return [];
+  const maxRound = Math.max(...matches.map((m) => m.roundIndex));
+  const finalMatch = matches.find((m) => m.roundIndex === maxRound);
+  if (!finalMatch) return [];
+  const ranked = getMatchWinnerIds(finalMatch);
+  const slots = getMatchTeamIds(finalMatch);
+  if (slots.length === 2 && ranked.length === 1) {
+    const runnerUp = slots.find((id) => id && id !== ranked[0]);
+    return runnerUp ? [ranked[0], runnerUp] : ranked;
+  }
+  return ranked;
 }
 
 /**
