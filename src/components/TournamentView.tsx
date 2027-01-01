@@ -433,10 +433,7 @@ export function TournamentView({
     [displayedMatches]
   );
   const finalStandingsTeams = useMemo(
-    () =>
-      finalStandingsIds
-        .map((id) => teamMap.get(id))
-        .filter((t): t is TournamentTeam => Boolean(t)),
+    () => finalStandingsIds.map((id) => (id ? teamMap.get(id) ?? null : null)),
     [finalStandingsIds, teamMap]
   );
   const championTeam = finalStandingsTeams[0] ?? null;
@@ -1358,9 +1355,10 @@ export function TournamentView({
                 </div>
               </div>
             </div>
-            {finalStandingsTeams.length > 1 ? (
+            {finalStandingsTeams.slice(1).some(Boolean) ? (
               <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
                 {finalStandingsTeams.slice(1).map((team, idx) => {
+                  if (!team) return null;
                   const place = idx + 2;
                   const medal = place === 2 ? '🥈' : place === 3 ? '🥉' : '4️⃣';
                   return (
@@ -1458,7 +1456,10 @@ export function TournamentView({
                         isAdminAuthenticated && !match.isBye && allSlotsFilled;
                       const showMatchHeader =
                         activeTeamsPerMatch > 2 || slotTeamIds.length > 2 || selectionLimit > 1;
-                      const nextPlaceToPick = winnerIds.length + 1;
+                      // Multi-team Final picks in elimination order: 4th -> 3rd -> 2nd -> 1st
+                      const nextPlaceToPick = isRankedFinal
+                        ? slotTeamIds.length - winnerIds.length
+                        : winnerIds.length + 1;
 
                       return (
                         <div key={match.id} className="relative flex items-center">
@@ -1508,7 +1509,9 @@ export function TournamentView({
                                 const team = slotTeamId ? teamMap.get(slotTeamId) ?? null : null;
                                 const winnerRankIdx = team ? winnerIds.indexOf(team.id) : -1;
                                 const isWinner = winnerRankIdx !== -1;
-                                const placeNumber = winnerRankIdx + 1;
+                                const placeNumber = isRankedFinal
+                                  ? slotTeamIds.length - winnerRankIdx
+                                  : winnerRankIdx + 1;
                                 const isEliminated = Boolean(
                                   team && matchComplete && !isWinner && !isRankedFinal
                                 );

@@ -103,14 +103,21 @@ export function isMatchComplete(
   return getMatchWinnerIds(match).length >= limit;
 }
 
-function syncLegacyMatchFields(match: TournamentMatch): void {
+function syncLegacyMatchFields(match: TournamentMatch, isFinalRound = false): void {
   const teamIds = getMatchTeamIds(match);
   const winnerIds = getMatchWinnerIds(match);
   match.teamIds = teamIds;
   match.winnerIds = winnerIds;
   match.teamAId = teamIds[0] ?? null;
   match.teamBId = teamIds[1] ?? null;
-  match.winnerId = winnerIds[0] ?? null;
+  // For multi-team Finals, picks go from last place up to 1st (4th -> 3rd -> 2nd -> 1st),
+  // so the 1st-place champion is the final pick (index teamIds.length - 1).
+  if (isFinalRound && teamIds.length > 2) {
+    match.winnerId =
+      winnerIds.length >= teamIds.length ? winnerIds[teamIds.length - 1] ?? null : null;
+  } else {
+    match.winnerId = winnerIds[0] ?? null;
+  }
 }
 
 /**
@@ -447,7 +454,7 @@ export function selectMatchWinner(
   }
 
   target.winnerIds = nextWinners;
-  syncLegacyMatchFields(target);
+  syncLegacyMatchFields(target, isFinalRound);
 
   // Cascade updates breadth-first into all downstream matches
   const queue: TournamentMatch[] = [target];
@@ -493,32 +500,43 @@ export function selectMatchWinner(
 }
 
 /**
- * Returns the tournament champion team ID if the Final match has a 1st-place winner.
+ * Returns fixed-length Final placements ordered [1st, 2nd, 3rd, 4th] (with nulls for unpicked places).
+ * - Multi-team Final (3 or 4 teams): selections are recorded from last place up (4th -> 3rd -> 2nd -> 1st).
+ * - Classic 2-team Final: picking 1st automatically places the other finalist as 2nd.
  */
-export function getTournamentChampionId(matches: TournamentMatch[]): string | null {
-  if (matches.length === 0) return null;
-  const maxRound = Math.max(...matches.map((m) => m.roundIndex));
-  const finalMatch = matches.find((m) => m.roundIndex === maxRound);
-  if (!finalMatch) return null;
-  return getMatchWinnerIds(finalMatch)[0] ?? null;
-}
-
-/**
- * Returns ordered Final placements ([1st, 2nd, 3rd, 4th]) for the Final match.
- * For a classic 2-team Final, automatically includes the runner-up as 2nd place once 1st is picked.
- */
-export function getFinalStandingsIds(matches: TournamentMatch[]): string[] {
+export function getFinalStandingsIds(matches: TournamentMatch[]): (string | null)[] {
   if (matches.length === 0) return [];
   const maxRound = Math.max(...matches.map((m) => m.roundIndex));
   const finalMatch = matches.find((m) => m.roundIndex === maxRound);
   if (!finalMatch) return [];
   const ranked = getMatchWinnerIds(finalMatch);
   const slots = getMatchTeamIds(finalMatch);
-  if (slots.length === 2 && ranked.length === 1) {
-    const runnerUp = slots.find((id) => id && id !== ranked[0]);
-    return runnerUp ? [ranked[0], runnerUp] : ranked;
+
+  if (slots.length > 2) {
+    const standings: (string | null)[] = Array.from({ length: slots.length }, () => null);
+    ranked.forEach((teamId, pickIdx) => {
+      // pickIdx 0 -> last place (index slots.length - 1), ..., last pick -> 1st place (index 0)
+      const placeIdx = slots.length - 1 - pickIdx;
+      if (placeIdx >= 0 && placeIdx < slots.length) {
+        standings[placeIdx] = teamId;
+      }
+    });
+    return standings;
   }
-  return ranked;
+
+  if (slots.length === 2 && ranked.length === 1) {
+    const runnerUp = slots.find((id) => id && id !== ranked[0]) ?? null;
+    return [ranked[0], runnerUp];
+  }
+
+  return [ranked[0] ?? null, null];
+}
+
+/**
+ * Returns the tournament champion (1st place) team ID once decided.
+ */
+export function getTournamentChampionId(matches: TournamentMatch[]): string | null {
+  return getFinalStandingsIds(matches)[0] ?? null;
 }
 
 /**
