@@ -400,6 +400,8 @@ export interface TournamentRow {
   id: string;
   title: string;
   event_id: string | null;
+  teams_per_match?: number | null;
+  advancers_per_match?: number | null;
   teams_json: string;
   matches_json: string;
   created_at: string;
@@ -407,10 +409,20 @@ export interface TournamentRow {
 }
 
 export function mapTournamentRow(row: TournamentRow): Tournament {
+  const teamsPerMatch =
+    typeof row.teams_per_match === 'number' && row.teams_per_match >= 2
+      ? row.teams_per_match
+      : 2;
+  const advancersPerMatch =
+    typeof row.advancers_per_match === 'number' && row.advancers_per_match >= 1
+      ? row.advancers_per_match
+      : 1;
   return {
     id: row.id,
     title: row.title,
     eventId: row.event_id ?? undefined,
+    teamsPerMatch,
+    advancersPerMatch,
     teams: safeParse<TournamentTeam[]>(row.teams_json, []),
     matches: safeParse<TournamentMatch[]>(row.matches_json, []),
     createdAt: row.created_at,

@@ -366,6 +366,8 @@ export const ptaApi = {
   createTournament: (input: {
     title: string;
     eventId?: string;
+    teamsPerMatch?: number;
+    advancersPerMatch?: number;
     teams: TournamentTeam[];
     matches: TournamentMatch[];
   }) =>
@@ -380,6 +382,8 @@ export const ptaApi = {
     updates: {
       title?: string;
       eventId?: string | null;
+      teamsPerMatch?: number;
+      advancersPerMatch?: number;
       teams?: TournamentTeam[];
       matches?: TournamentMatch[];
     }

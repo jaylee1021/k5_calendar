@@ -26,12 +26,17 @@ import {
 import { usePTA } from '../context/PTAContext';
 import type { Tournament, TournamentMatch, TournamentTeam } from '../types';
 import {
+  describeBracketStructure,
   generateBracketMatches,
   getBracketSize,
+  getMatchAdvancersCount,
+  getMatchTeamIds,
+  getMatchWinnerIds,
   getRoundLabel,
   getRoundSubtitle,
   getTournamentChampionId,
   groupMatchesByRound,
+  isMatchComplete,
   MAX_TOURNAMENT_TEAMS,
   selectMatchWinner,
   shuffleTeams,
@@ -80,6 +85,8 @@ export function TournamentView({
   // Draft state for /tournament/new or /tournament?id=...&edit=1
   const [draftTitle, setDraftTitle] = useState('');
   const [draftEventId, setDraftEventId] = useState('');
+  const [draftTeamsPerMatch, setDraftTeamsPerMatch] = useState<number>(2);
+  const [draftAdvancersPerMatch, setDraftAdvancersPerMatch] = useState<number>(1);
   const [draftTeams, setDraftTeams] = useState<TournamentTeam[]>([]);
   const [newTeamName, setNewTeamName] = useState('');
   const [showBulkPaste, setShowBulkPaste] = useState(false);
@@ -112,12 +119,16 @@ export function TournamentView({
     if (mode === 'create') {
       setDraftTitle(suggestedYutEvent ? suggestedYutEvent.title : 'K5 윷놀이 대회');
       setDraftEventId(suggestedYutEvent?.id ?? '');
+      setDraftTeamsPerMatch(2);
+      setDraftAdvancersPerMatch(1);
       setDraftTeams([]);
       setIsPresenterMode(false);
       setTimeout(() => newTeamInputRef.current?.focus(), 60);
     } else if (mode === 'edit' && activeTournament) {
       setDraftTitle(activeTournament.title);
       setDraftEventId(activeTournament.eventId ?? '');
+      setDraftTeamsPerMatch(activeTournament.teamsPerMatch ?? 2);
+      setDraftAdvancersPerMatch(activeTournament.advancersPerMatch ?? 1);
       setDraftTeams(activeTournament.teams.map((t) => ({ ...t })));
       setIsPresenterMode(false);
     } else if (mode === 'list') {
@@ -253,11 +264,18 @@ export function TournamentView({
       return;
     }
 
+    const effectiveAdvancers =
+      draftTeamsPerMatch === 2 ? 1 : Math.min(draftAdvancersPerMatch, draftTeamsPerMatch - 1);
+
     if (mode === 'edit' && activeTournament) {
       const hasRecordedWinners = activeTournament.matches.some(
-        (m) => !m.isBye && Boolean(m.winnerId)
+        (m) => !m.isBye && getMatchWinnerIds(m).length > 0
       );
+      const formatChanged =
+        (activeTournament.teamsPerMatch ?? 2) !== draftTeamsPerMatch ||
+        (activeTournament.advancersPerMatch ?? 1) !== effectiveAdvancers;
       const teamSetChanged =
+        formatChanged ||
         draftTeams.length !== activeTournament.teams.length ||
         draftTeams.some(
           (t, idx) =>
@@ -265,7 +283,7 @@ export function TournamentView({
             activeTournament.teams[idx]?.seed !== t.seed
         );
 
-      // If only title / event / team names changed (same team IDs & seed order), keep match winners!
+      // If only title / event / team names changed (same team IDs, seed order & format), keep match winners!
       if (!teamSetChanged) {
         setIsSubmittingDraft(true);
         setErrorMsg(null);
@@ -273,6 +291,8 @@ export function TournamentView({
           await updateTournament(activeTournament.id, {
             title: cleanTitle,
             eventId: draftEventId || null,
+            teamsPerMatch: draftTeamsPerMatch,
+            advancersPerMatch: effectiveAdvancers,
             teams: draftTeams,
           });
           onNavigateTournament('detail', activeTournament.id);
@@ -287,14 +307,18 @@ export function TournamentView({
       if (
         hasRecordedWinners &&
         !window.confirm(
-          'Rebuilding the bracket with the updated team list/seeding will reset existing match winners. Continue?'
+          'Rebuilding the bracket with the updated format or team list will reset existing match winners. Continue?'
         )
       ) {
         return;
       }
     }
 
-    const generatedMatches = generateBracketMatches(draftTeams);
+    const generatedMatches = generateBracketMatches(
+      draftTeams,
+      draftTeamsPerMatch,
+      effectiveAdvancers
+    );
     setIsSubmittingDraft(true);
     setErrorMsg(null);
 
@@ -303,6 +327,8 @@ export function TournamentView({
         const created = await createTournament({
           title: cleanTitle,
           eventId: draftEventId || undefined,
+          teamsPerMatch: draftTeamsPerMatch,
+          advancersPerMatch: effectiveAdvancers,
           teams: draftTeams,
           matches: generatedMatches,
         });
@@ -311,6 +337,8 @@ export function TournamentView({
         await updateTournament(activeTournament.id, {
           title: cleanTitle,
           eventId: draftEventId || null,
+          teamsPerMatch: draftTeamsPerMatch,
+          advancersPerMatch: effectiveAdvancers,
           teams: draftTeams,
           matches: generatedMatches,
         });
@@ -332,7 +360,11 @@ export function TournamentView({
     ) {
       return;
     }
-    const freshMatches = generateBracketMatches(target.teams);
+    const freshMatches = generateBracketMatches(
+      target.teams,
+      target.teamsPerMatch ?? 2,
+      target.advancersPerMatch ?? 1
+    );
     setOptimisticMatches(freshMatches);
     setSaveStatus('saving');
     try {
@@ -400,13 +432,15 @@ export function TournamentView({
   );
   const championTeam = championId ? teamMap.get(championId) ?? null : null;
 
-  const draftBracketPreview = useMemo(() => {
-    if (draftTeams.length < 2) return null;
-    const size = getBracketSize(draftTeams.length);
-    const byes = size - draftTeams.length;
-    const firstRoundLabel = getRoundLabel(0, Math.log2(size));
-    return { size, byes, firstRoundLabel };
-  }, [draftTeams.length]);
+  const draftBracketSummary = useMemo(
+    () =>
+      describeBracketStructure(
+        draftTeams.length,
+        draftTeamsPerMatch,
+        draftTeamsPerMatch === 2 ? 1 : draftAdvancersPerMatch
+      ),
+    [draftTeams.length, draftTeamsPerMatch, draftAdvancersPerMatch]
+  );
 
   // =========================================================================
   // PAGE 1: TOURNAMENTS LIST (/tournament)
@@ -513,8 +547,13 @@ export function TournamentView({
               const champId = getTournamentChampionId(t.matches);
               const champ = champId ? t.teams.find((tm) => tm.id === champId) ?? null : null;
               const playableMatches = t.matches.filter((m) => !m.isBye);
-              const completedCount = playableMatches.filter((m) => Boolean(m.winnerId)).length;
-              const bracketSize = getBracketSize(t.teams.length);
+              const completedCount = playableMatches.filter((m) => isMatchComplete(m)).length;
+              const teamsPerGame = t.teamsPerMatch ?? 2;
+              const advPerGame = t.advancersPerMatch ?? 1;
+              const formatLabel =
+                teamsPerGame > 2
+                  ? `${teamsPerGame} per Game${advPerGame > 1 ? ` · Top ${advPerGame} Advance` : ''}`
+                  : `Round of ${getBracketSize(t.teams.length)}`;
 
               return (
                 <div
@@ -526,7 +565,7 @@ export function TournamentView({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-800">
                         <Users className="h-3 w-3" />
-                        {t.teams.length} Teams · Round of {bracketSize}
+                        {t.teams.length} Teams · {formatLabel}
                       </span>
 
                       {champ ? (
@@ -754,6 +793,94 @@ export function TournamentView({
             </div>
           </div>
 
+          {/* Match Format Selector (2, 3, or 4 teams competing in one game) */}
+          <div className="mt-5 rounded-xl border border-[#E7E2D8] bg-[#FAF8F4] p-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  Teams Competing per Game
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { value: 2, label: '2 Teams', sub: '1 vs 1' },
+                    { value: 3, label: '3 Teams', sub: '3-Way' },
+                    { value: 4, label: '4 Teams', sub: '4-Way' },
+                  ].map((opt) => {
+                    const active = draftTeamsPerMatch === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setDraftTeamsPerMatch(opt.value);
+                          if (opt.value === 2) setDraftAdvancersPerMatch(1);
+                        }}
+                        className={`rounded-xl border px-2.5 py-2 text-center transition ${
+                          active
+                            ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
+                            : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#F5F1E8]'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div
+                          className={`text-[10px] ${
+                            active ? 'text-brand-100' : 'text-slate-400'
+                          }`}
+                        >
+                          {opt.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {draftTeamsPerMatch > 2 ? (
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    Winners Advancing per Game
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { value: 1, label: 'Top 1 Winner', sub: '1st place advances' },
+                      { value: 2, label: 'Top 2 Winners', sub: '1st & 2nd advance' },
+                    ].map((opt) => {
+                      const active = draftAdvancersPerMatch === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setDraftAdvancersPerMatch(opt.value)}
+                          className={`rounded-xl border px-2.5 py-2 text-center transition ${
+                            active
+                              ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
+                              : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#F5F1E8]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold">{opt.label}</div>
+                          <div
+                            className={`text-[10px] ${
+                              active ? 'text-brand-100' : 'text-slate-400'
+                            }`}
+                          >
+                            {opt.sub}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    The Final always crowns 1 Champion.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center text-xs text-slate-500">
+                  Classic head-to-head single-elimination bracket (Round of 4 / 8 / 16 / 32 / 64). Switch to <strong>3 Teams</strong> or <strong>4 Teams</strong> for multi-team 윷놀이 tables!
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Add Teams Bar */}
           <div className="mt-6">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -761,15 +888,10 @@ export function TournamentView({
                 Teams ({draftTeams.length})
               </label>
               <div className="flex flex-wrap items-center gap-2">
-                {draftBracketPreview && (
+                {draftBracketSummary && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
                     <Sparkles className="h-3 w-3" />
-                    Auto Bracket: {draftBracketPreview.firstRoundLabel} (
-                    {draftBracketPreview.size} slots
-                    {draftBracketPreview.byes > 0
-                      ? ` · ${draftBracketPreview.byes} BYE${draftBracketPreview.byes === 1 ? '' : 's'}`
-                      : ''}
-                    )
+                    Auto Bracket: {draftBracketSummary}
                   </span>
                 )}
                 <button
@@ -1018,8 +1140,23 @@ export function TournamentView({
   const linkedEvent = activeTournament.eventId
     ? eventMap.get(activeTournament.eventId) ?? null
     : null;
+  const activeTeamsPerMatch = activeTournament.teamsPerMatch ?? 2;
+  const activeAdvancersPerMatch = activeTournament.advancersPerMatch ?? 1;
+  const activeFormatBadge =
+    activeTeamsPerMatch > 2
+      ? `${activeTournament.teams.length} Teams · ${activeTeamsPerMatch} per Game${
+          activeAdvancersPerMatch > 1 ? ` · Top ${activeAdvancersPerMatch} Advance` : ''
+        }`
+      : `${activeTournament.teams.length} Teams · Round of ${getBracketSize(
+          activeTournament.teams.length
+        )}`;
   const firstRoundMatchCount = rounds[0]?.length ?? 0;
-  const bracketMinHeightPx = Math.max(240, firstRoundMatchCount * 108);
+  const maxSlotsInFirstRound = Math.max(
+    2,
+    ...(rounds[0] ?? []).map((m) => getMatchTeamIds(m).length)
+  );
+  const perMatchHeightPx = maxSlotsInFirstRound * 44 + (maxSlotsInFirstRound > 2 ? 56 : 24);
+  const bracketMinHeightPx = Math.max(240, firstRoundMatchCount * perMatchHeightPx);
 
   return (
     <div
@@ -1067,8 +1204,7 @@ export function TournamentView({
                   {activeTournament.title}
                 </h1>
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-800">
-                  {activeTournament.teams.length} Teams · Round of{' '}
-                  {getBracketSize(activeTournament.teams.length)}
+                  {activeFormatBadge}
                 </span>
                 {saveStatus === 'saving' && (
                   <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
@@ -1239,10 +1375,15 @@ export function TournamentView({
           <div className="inline-flex min-w-full items-stretch gap-8 pb-2">
             {rounds.map((roundMatches, roundIdx) => {
               const isFinalRound = roundIdx === totalRounds - 1;
-              const roundLabel = getRoundLabel(roundIdx, totalRounds);
-              const roundSub = getRoundSubtitle(roundIdx, totalRounds);
+              const roundLabel = getRoundLabel(roundIdx, totalRounds, activeTeamsPerMatch);
+              const roundSub = getRoundSubtitle(
+                roundIdx,
+                totalRounds,
+                activeTeamsPerMatch,
+                roundMatches
+              );
               const playableMatches = roundMatches.filter((m) => !m.isBye);
-              const completedCount = playableMatches.filter((m) => Boolean(m.winnerId)).length;
+              const completedCount = playableMatches.filter((m) => isMatchComplete(m)).length;
 
               return (
                 <div key={roundIdx} className="flex w-64 shrink-0 flex-col">
@@ -1273,105 +1414,15 @@ export function TournamentView({
                     style={{ minHeight: `${bracketMinHeightPx}px` }}
                   >
                     {roundMatches.map((match) => {
-                      const teamA = match.teamAId ? teamMap.get(match.teamAId) ?? null : null;
-                      const teamB = match.teamBId ? teamMap.get(match.teamBId) ?? null : null;
+                      const slotTeamIds = getMatchTeamIds(match);
+                      const winnerIds = getMatchWinnerIds(match);
+                      const advancersCount = getMatchAdvancersCount(match);
+                      const allSlotsFilled = slotTeamIds.every((id) => Boolean(id));
+                      const matchComplete = isMatchComplete(match);
                       const isPlayable =
-                        isAdminAuthenticated && !match.isBye && Boolean(teamA && teamB);
-
-                      const renderSlot = (
-                        team: TournamentTeam | null,
-                        slotKey: 'A' | 'B'
-                      ) => {
-                        const isWinner = Boolean(team && match.winnerId === team.id);
-                        const isLoser = Boolean(
-                          team && match.winnerId && match.winnerId !== team.id
-                        );
-                        const isByeSlot = match.isBye && !team;
-
-                        const baseClasses =
-                          'group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition';
-
-                        let stateClasses = 'bg-white text-slate-800';
-                        if (isWinner) {
-                          stateClasses = isFinalRound
-                            ? 'bg-amber-50 text-amber-950 font-bold'
-                            : 'bg-emerald-50 text-emerald-950 font-bold';
-                        } else if (isLoser) {
-                          stateClasses = 'bg-slate-50/70 text-slate-400 line-through';
-                        } else if (isByeSlot) {
-                          stateClasses = 'bg-slate-50/70 text-slate-400 italic';
-                        } else if (!team) {
-                          stateClasses = 'bg-[#FCFBF8] text-slate-400';
-                        } else if (isPlayable) {
-                          stateClasses =
-                            'bg-white text-slate-900 hover:bg-brand-50 cursor-pointer';
-                        }
-
-                        const content = (
-                          <>
-                            <div className="flex min-w-0 items-center gap-2">
-                              {team ? (
-                                <>
-                                  <span
-                                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                                      isWinner
-                                        ? isFinalRound
-                                          ? 'bg-amber-400 text-white'
-                                          : 'bg-emerald-600 text-white'
-                                        : 'bg-[#EFEAE0] text-slate-600'
-                                    }`}
-                                  >
-                                    {team.seed}
-                                  </span>
-                                  <span className="truncate text-sm">{team.name}</span>
-                                </>
-                              ) : isByeSlot ? (
-                                <span className="text-xs font-medium">BYE — Auto Advance</span>
-                              ) : (
-                                <span className="text-xs">TBD</span>
-                              )}
-                            </div>
-
-                            <div className="shrink-0">
-                              {isWinner ? (
-                                isFinalRound ? (
-                                  <Crown className="h-4 w-4 text-amber-500" />
-                                ) : (
-                                  <Check className="h-4 w-4 text-emerald-600" />
-                                )
-                              ) : isPlayable && team ? (
-                                <span className="hidden rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:inline-block">
-                                  Win
-                                </span>
-                              ) : null}
-                            </div>
-                          </>
-                        );
-
-                        if (isPlayable && team) {
-                          return (
-                            <button
-                              key={slotKey}
-                              type="button"
-                              onClick={() => void handlePickWinner(match.id, team.id)}
-                              title={
-                                isWinner
-                                  ? `Click to undo ${team.name}'s win`
-                                  : `Click to advance ${team.name}`
-                              }
-                              className={`${baseClasses} ${stateClasses}`}
-                            >
-                              {content}
-                            </button>
-                          );
-                        }
-
-                        return (
-                          <div key={slotKey} className={`${baseClasses} ${stateClasses}`}>
-                            {content}
-                          </div>
-                        );
-                      };
+                        isAdminAuthenticated && !match.isBye && allSlotsFilled;
+                      const showMatchHeader =
+                        activeTeamsPerMatch > 2 || slotTeamIds.length > 2 || advancersCount > 1;
 
                       return (
                         <div key={match.id} className="relative flex items-center">
@@ -1386,16 +1437,136 @@ export function TournamentView({
                             className={`w-full overflow-hidden rounded-xl border shadow-2xs transition ${
                               isFinalRound
                                 ? 'border-amber-300 ring-1 ring-amber-200/70'
-                                : match.winnerId && !match.isBye
+                                : matchComplete && !match.isBye
                                 ? 'border-emerald-200'
                                 : isPlayable
                                 ? 'border-brand-200 shadow-xs'
                                 : 'border-[#E7E2D8]'
                             }`}
                           >
+                            {showMatchHeader && (
+                              <div className="flex items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-3 py-1.5 text-[11px] font-semibold text-slate-600">
+                                <span>
+                                  {isFinalRound ? 'Final Game' : `Game ${match.matchIndex + 1}`}
+                                </span>
+                                <span
+                                  className={
+                                    matchComplete ? 'text-emerald-700' : 'text-slate-500'
+                                  }
+                                >
+                                  {matchComplete
+                                    ? 'Done ✓'
+                                    : advancersCount > 1
+                                    ? `Pick Top ${advancersCount} (${winnerIds.length}/${advancersCount})`
+                                    : 'Pick Winner'}
+                                </span>
+                              </div>
+                            )}
+
                             <div className="divide-y divide-[#EFEAE0]">
-                              {renderSlot(teamA, 'A')}
-                              {renderSlot(teamB, 'B')}
+                              {slotTeamIds.map((slotTeamId, slotIdx) => {
+                                const team = slotTeamId ? teamMap.get(slotTeamId) ?? null : null;
+                                const winnerRankIdx = team ? winnerIds.indexOf(team.id) : -1;
+                                const isWinner = winnerRankIdx !== -1;
+                                const isEliminated = Boolean(team && matchComplete && !isWinner);
+                                const isByeSlot = match.isBye && !team;
+                                const canPickThisSlot =
+                                  isPlayable &&
+                                  Boolean(team) &&
+                                  (isWinner ||
+                                    advancersCount === 1 ||
+                                    winnerIds.length < advancersCount);
+
+                                const baseClasses =
+                                  'group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition';
+
+                                let stateClasses = 'bg-white text-slate-800';
+                                if (isWinner) {
+                                  stateClasses = isFinalRound
+                                    ? 'bg-amber-50 text-amber-950 font-bold'
+                                    : 'bg-emerald-50 text-emerald-950 font-bold';
+                                } else if (isEliminated) {
+                                  stateClasses = 'bg-slate-50/70 text-slate-400 line-through';
+                                } else if (isByeSlot) {
+                                  stateClasses = 'bg-slate-50/70 text-slate-400 italic';
+                                } else if (!team) {
+                                  stateClasses = 'bg-[#FCFBF8] text-slate-400';
+                                } else if (canPickThisSlot) {
+                                  stateClasses =
+                                    'bg-white text-slate-900 hover:bg-brand-50 cursor-pointer';
+                                }
+
+                                const content = (
+                                  <>
+                                    <div className="flex min-w-0 items-center gap-2">
+                                      {team ? (
+                                        <>
+                                          <span
+                                            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                                              isWinner
+                                                ? isFinalRound
+                                                  ? 'bg-amber-400 text-white'
+                                                  : 'bg-emerald-600 text-white'
+                                                : 'bg-[#EFEAE0] text-slate-600'
+                                            }`}
+                                          >
+                                            {team.seed}
+                                          </span>
+                                          <span className="truncate text-sm">{team.name}</span>
+                                        </>
+                                      ) : isByeSlot ? (
+                                        <span className="text-xs font-medium">
+                                          BYE — Auto Advance
+                                        </span>
+                                      ) : (
+                                        <span className="text-xs">TBD</span>
+                                      )}
+                                    </div>
+
+                                    <div className="shrink-0">
+                                      {isWinner ? (
+                                        isFinalRound ? (
+                                          <Crown className="h-4 w-4 text-amber-500" />
+                                        ) : advancersCount > 1 ? (
+                                          <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                            {winnerRankIdx === 0 ? '1st' : '2nd'}
+                                          </span>
+                                        ) : (
+                                          <Check className="h-4 w-4 text-emerald-600" />
+                                        )
+                                      ) : canPickThisSlot && team ? (
+                                        <span className="hidden rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:inline-block">
+                                          {advancersCount > 1 ? 'Advance' : 'Win'}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  </>
+                                );
+
+                                if (canPickThisSlot && team) {
+                                  return (
+                                    <button
+                                      key={slotIdx}
+                                      type="button"
+                                      onClick={() => void handlePickWinner(match.id, team.id)}
+                                      title={
+                                        isWinner
+                                          ? `Click to undo ${team.name}'s win`
+                                          : `Click to advance ${team.name}`
+                                      }
+                                      className={`${baseClasses} ${stateClasses}`}
+                                    >
+                                      {content}
+                                    </button>
+                                  );
+                                }
+
+                                return (
+                                  <div key={slotIdx} className={`${baseClasses} ${stateClasses}`}>
+                                    {content}
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
 

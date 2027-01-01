@@ -197,20 +197,32 @@ export interface TournamentTeam {
   seed: number; // 1-based seeding order
 }
 
+export interface TournamentMatchFeedTarget {
+  matchId: string;
+  slotIndex: number;
+}
+
 export interface TournamentMatch {
   id: string; // e.g., "r0-m0"
   roundIndex: number; // 0 = first round, ..., totalRounds - 1 = Final
   matchIndex: number; // 0-based index within the round
-  teamAId: string | null;
-  teamBId: string | null;
-  winnerId: string | null;
+  teamAId: string | null; // backward-compatible slot 0
+  teamBId: string | null; // backward-compatible slot 1
+  winnerId: string | null; // backward-compatible primary winner
   isBye?: boolean;
+  // Multi-team match support (2, 3, or 4 teams competing in one game)
+  teamIds?: (string | null)[];
+  winnerIds?: string[];
+  advancersCount?: number; // 1 (default) or 2 for Top-2 advancing
+  feedsTo?: TournamentMatchFeedTarget[];
 }
 
 export interface Tournament {
   id: string;
   title: string;
   eventId?: string;
+  teamsPerMatch?: number; // 2 (default), 3, or 4 teams per game
+  advancersPerMatch?: number; // 1 (default) or 2 winners advancing per non-final game
   teams: TournamentTeam[];
   matches: TournamentMatch[];
   createdAt: string;

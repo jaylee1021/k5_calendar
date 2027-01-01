@@ -1,0 +1,2 @@
+ALTER TABLE tournaments ADD COLUMN teams_per_match INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE tournaments ADD COLUMN advancers_per_match INTEGER NOT NULL DEFAULT 1;

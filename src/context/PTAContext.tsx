@@ -139,6 +139,8 @@ interface PTAContextValue extends PTAStoreState {
   createTournament: (input: {
     title: string;
     eventId?: string;
+    teamsPerMatch?: number;
+    advancersPerMatch?: number;
     teams: TournamentTeam[];
     matches: TournamentMatch[];
   }) => Promise<Tournament>;
@@ -147,6 +149,8 @@ interface PTAContextValue extends PTAStoreState {
     updates: {
       title?: string;
       eventId?: string | null;
+      teamsPerMatch?: number;
+      advancersPerMatch?: number;
       teams?: TournamentTeam[];
       matches?: TournamentMatch[];
     }
@@ -1270,6 +1274,8 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
   const createTournament = async (input: {
     title: string;
     eventId?: string;
+    teamsPerMatch?: number;
+    advancersPerMatch?: number;
     teams: TournamentTeam[];
     matches: TournamentMatch[];
   }): Promise<Tournament> => {
@@ -1290,6 +1296,8 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
       id: generateId('trn'),
       title: input.title.trim(),
       eventId: input.eventId || undefined,
+      teamsPerMatch: input.teamsPerMatch ?? 2,
+      advancersPerMatch: input.advancersPerMatch ?? 1,
       teams: input.teams,
       matches: input.matches,
       createdAt: now,
@@ -1307,6 +1315,8 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     updates: {
       title?: string;
       eventId?: string | null;
+      teamsPerMatch?: number;
+      advancersPerMatch?: number;
       teams?: TournamentTeam[];
       matches?: TournamentMatch[];
     }
@@ -1332,6 +1342,8 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         updates.eventId !== undefined
           ? updates.eventId || undefined
           : existing.eventId,
+      teamsPerMatch: updates.teamsPerMatch ?? existing.teamsPerMatch ?? 2,
+      advancersPerMatch: updates.advancersPerMatch ?? existing.advancersPerMatch ?? 1,
       teams: updates.teams ?? existing.teams,
       matches: updates.matches ?? existing.matches,
       updatedAt: new Date().toISOString(),

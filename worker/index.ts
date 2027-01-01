@@ -1737,6 +1737,8 @@ app.post('/api/admin/tournaments', async (c) => {
   const body = await c.req.json<{
     title?: string;
     eventId?: string;
+    teamsPerMatch?: number;
+    advancersPerMatch?: number;
     teams?: TournamentTeam[];
     matches?: TournamentMatch[];
   }>();
@@ -1751,13 +1753,33 @@ app.post('/api/admin/tournaments', async (c) => {
   const teams = Array.isArray(body.teams) ? body.teams : [];
   const matches = Array.isArray(body.matches) ? body.matches : [];
   const eventId = body.eventId?.trim() || null;
+  const teamsPerMatch =
+    typeof body.teamsPerMatch === 'number' && [2, 3, 4].includes(body.teamsPerMatch)
+      ? body.teamsPerMatch
+      : 2;
+  const advancersPerMatch =
+    typeof body.advancersPerMatch === 'number' &&
+    body.advancersPerMatch >= 1 &&
+    body.advancersPerMatch < teamsPerMatch
+      ? body.advancersPerMatch
+      : 1;
 
   await db
     .prepare(
-      `INSERT INTO tournaments (id, title, event_id, teams_json, matches_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO tournaments (id, title, event_id, teams_per_match, advancers_per_match, teams_json, matches_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .bind(id, title, eventId, JSON.stringify(teams), JSON.stringify(matches), now, now)
+    .bind(
+      id,
+      title,
+      eventId,
+      teamsPerMatch,
+      advancersPerMatch,
+      JSON.stringify(teams),
+      JSON.stringify(matches),
+      now,
+      now
+    )
     .run();
 
   await logAudit(
@@ -1766,7 +1788,7 @@ app.post('/api/admin/tournaments', async (c) => {
     'tournament.create',
     'tournament',
     id,
-    `Created tournament "${title}" (${teams.length} teams)`
+    `Created tournament "${title}" (${teams.length} teams, ${teamsPerMatch} per game)`
   );
 
   const created = await db
@@ -1793,6 +1815,8 @@ app.put('/api/admin/tournaments/:id', async (c) => {
   const body = await c.req.json<{
     title?: string;
     eventId?: string | null;
+    teamsPerMatch?: number;
+    advancersPerMatch?: number;
     teams?: TournamentTeam[];
     matches?: TournamentMatch[];
   }>();
@@ -1804,6 +1828,16 @@ app.put('/api/admin/tournaments/:id', async (c) => {
 
   const nextEventId =
     body.eventId !== undefined ? (body.eventId?.trim() || null) : existing.eventId ?? null;
+  const nextTeamsPerMatch =
+    body.teamsPerMatch !== undefined && [2, 3, 4].includes(body.teamsPerMatch)
+      ? body.teamsPerMatch
+      : existing.teamsPerMatch ?? 2;
+  const rawAdvancers =
+    body.advancersPerMatch !== undefined
+      ? body.advancersPerMatch
+      : existing.advancersPerMatch ?? 1;
+  const nextAdvancersPerMatch =
+    rawAdvancers >= 1 && rawAdvancers < nextTeamsPerMatch ? rawAdvancers : 1;
   const nextTeams = Array.isArray(body.teams) ? body.teams : existing.teams;
   const nextMatches = Array.isArray(body.matches) ? body.matches : existing.matches;
   const now = new Date().toISOString();
@@ -1811,12 +1845,14 @@ app.put('/api/admin/tournaments/:id', async (c) => {
   await db
     .prepare(
       `UPDATE tournaments
-       SET title = ?, event_id = ?, teams_json = ?, matches_json = ?, updated_at = ?
+       SET title = ?, event_id = ?, teams_per_match = ?, advancers_per_match = ?, teams_json = ?, matches_json = ?, updated_at = ?
        WHERE id = ?`
     )
     .bind(
       nextTitle,
       nextEventId,
+      nextTeamsPerMatch,
+      nextAdvancersPerMatch,
       JSON.stringify(nextTeams),
       JSON.stringify(nextMatches),
       now,
