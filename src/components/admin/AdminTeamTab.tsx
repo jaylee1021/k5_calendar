@@ -44,6 +44,7 @@ const ENTITY_LABELS: Record<AuditEntityType, { label: string; style: string }> =
   transaction: { label: 'Finance', style: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   school_year: { label: 'School Year', style: 'bg-amber-50 text-amber-800 border-amber-200' },
   admin_user: { label: 'Board Admin', style: 'bg-slate-100 text-slate-700 border-slate-300' },
+  tournament: { label: 'Tournament', style: 'bg-amber-50 text-amber-900 border-amber-300' },
 };
 
 const LOG_PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
@@ -575,6 +576,7 @@ export function AdminTeamTab() {
               { id: 'submission', label: 'Sign-Ups' },
               { id: 'transaction', label: 'Finances' },
               { id: 'school_year', label: 'School Years' },
+              { id: 'tournament', label: 'Tournaments' },
               { id: 'admin_user', label: 'Board Admins' },
             ] as const
           ).map((pill) => {

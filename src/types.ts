@@ -189,7 +189,33 @@ export interface FinanceSettings {
   categoryBudgets: Partial<Record<FinanceCategory, number>>;
 }
 
-export type NavSection = 'calendar' | 'signups' | 'finance' | 'admin';
+export type NavSection = 'calendar' | 'signups' | 'tournament' | 'finance' | 'admin';
+
+export interface TournamentTeam {
+  id: string;
+  name: string;
+  seed: number; // 1-based seeding order
+}
+
+export interface TournamentMatch {
+  id: string; // e.g., "r0-m0"
+  roundIndex: number; // 0 = first round, ..., totalRounds - 1 = Final
+  matchIndex: number; // 0-based index within the round
+  teamAId: string | null;
+  teamBId: string | null;
+  winnerId: string | null;
+  isBye?: boolean;
+}
+
+export interface Tournament {
+  id: string;
+  title: string;
+  eventId?: string;
+  teams: TournamentTeam[];
+  matches: TournamentMatch[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 export type AdminRole =
   | 'super_admin'
@@ -237,7 +263,8 @@ export type AuditEntityType =
   | 'submission'
   | 'transaction'
   | 'school_year'
-  | 'admin_user';
+  | 'admin_user'
+  | 'tournament';
 
 export interface AuditLogEntry {
   id: string;

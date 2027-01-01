@@ -3,6 +3,7 @@ import { PTAProvider } from './context/PTAContext';
 import { Navbar } from './components/Navbar';
 import { CalendarView } from './components/CalendarView';
 import { SignUpView } from './components/SignUpView';
+import { TournamentView } from './components/TournamentView';
 import { FinanceView } from './components/FinanceView';
 import { AdminPortal, type AdminTab } from './components/admin/AdminPortal';
 import type { NavSection } from './types';
@@ -11,6 +12,7 @@ interface RouteState {
   section: NavSection;
   calendarEventId?: string | null;
   signUpEventId: string | null;
+  tournamentId?: string | null;
   adminTab: AdminTab;
   adminFormEventId: string | null;
   adminFormMode?: 'edit' | 'create';
@@ -22,6 +24,7 @@ function parseRouteFromLocation(): RouteState {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(window.location.search);
   const eventParam = params.get('event');
+  const idParam = params.get('id');
   const editParam = params.get('edit');
   const sectionParam = params.get('section');
   const modeParam = params.get('mode');
@@ -30,6 +33,17 @@ function parseRouteFromLocation(): RouteState {
     return {
       section: 'signups',
       signUpEventId: eventParam,
+      adminTab: 'events',
+      adminFormEventId: null,
+      adminEditEventId: null,
+    };
+  }
+
+  if (pathname === '/tournament') {
+    return {
+      section: 'tournament',
+      signUpEventId: null,
+      tournamentId: idParam,
       adminTab: 'events',
       adminFormEventId: null,
       adminEditEventId: null,
@@ -79,6 +93,11 @@ function buildUrlFromRoute(route: RouteState): string {
     return route.signUpEventId
       ? `/signups?event=${encodeURIComponent(route.signUpEventId)}`
       : '/signups';
+  }
+  if (route.section === 'tournament') {
+    return route.tournamentId
+      ? `/tournament?id=${encodeURIComponent(route.tournamentId)}`
+      : '/tournament';
   }
   if (route.section === 'finance') {
     return '/finance';
@@ -155,6 +174,16 @@ function PTAAppShell() {
     });
   };
 
+  const handleOpenTournament = (tournamentId: string | null) => {
+    navigate({
+      section: 'tournament',
+      signUpEventId: null,
+      tournamentId,
+      adminTab: 'events',
+      adminFormEventId: null,
+    });
+  };
+
   const handleGoToAdmin = (
     tab: AdminTab,
     formEventId: string | null = null,
@@ -210,6 +239,14 @@ function PTAAppShell() {
           />
         )}
 
+        {route.section === 'tournament' && (
+          <TournamentView
+            initialTournamentId={route.tournamentId}
+            onSelectTournament={handleOpenTournament}
+            onGoToAdminLogin={() => handleGoToAdmin('events')}
+          />
+        )}
+
         {route.section === 'finance' && (
           <FinanceView onGoToAdminFinance={() => handleGoToAdmin('finance')} />
         )}
@@ -255,6 +292,13 @@ function PTAAppShell() {
               className="hover:text-brand-700"
             >
               Sign-Ups
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigateSection('tournament')}
+              className="hover:text-brand-700"
+            >
+              Tournament
             </button>
             <button
               type="button"

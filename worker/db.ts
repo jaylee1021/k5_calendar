@@ -20,6 +20,9 @@ import {
   type SchoolYear,
   type SignUpForm,
   type SignUpSubmission,
+  type Tournament,
+  type TournamentMatch,
+  type TournamentTeam,
   type VenmoHandleRecord,
   type VenmoPaymentConfig,
   type VolunteerSlot,
@@ -391,6 +394,39 @@ export function mapAuditLogRow(row: AuditLogRow): AuditLogEntry {
     summary: row.summary,
     createdAt: row.created_at,
   };
+}
+
+export interface TournamentRow {
+  id: string;
+  title: string;
+  event_id: string | null;
+  teams_json: string;
+  matches_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function mapTournamentRow(row: TournamentRow): Tournament {
+  return {
+    id: row.id,
+    title: row.title,
+    eventId: row.event_id ?? undefined,
+    teams: safeParse<TournamentTeam[]>(row.teams_json, []),
+    matches: safeParse<TournamentMatch[]>(row.matches_json, []),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function getAllTournaments(db: D1Database): Promise<Tournament[]> {
+  try {
+    const { results } = await db
+      .prepare('SELECT * FROM tournaments ORDER BY updated_at DESC, created_at DESC')
+      .all<TournamentRow>();
+    return (results ?? []).map(mapTournamentRow);
+  } catch {
+    return [];
+  }
 }
 
 export async function logAudit(

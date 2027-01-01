@@ -10,6 +10,8 @@ import {
   type PTAEvent,
   type SchoolYear,
   type SignUpForm,
+  type TournamentMatch,
+  type TournamentTeam,
 } from '../src/types';
 import {
   createAdminToken,
@@ -25,6 +27,7 @@ import {
   getAllFinanceCategories,
   getAllPaymentMethods,
   getAllSchoolYears,
+  getAllTournaments,
   getRecentVenmoHandles,
   logAudit,
   mapAdminUserRow,
@@ -34,6 +37,7 @@ import {
   mapFormRow,
   mapSchoolYearRow,
   mapSubmissionRow,
+  mapTournamentRow,
   mapTransactionRow,
   recordRecentVenmoHandle,
   type AdminUserRow,
@@ -43,6 +47,7 @@ import {
   type SchoolYearRow,
   type SignUpFormRow,
   type SubmissionRow,
+  type TournamentRow,
   type TransactionRow,
 } from './db';
 import type { WorkerEnv } from './types';
@@ -182,7 +187,7 @@ app.get('/api/bootstrap', async (c) => {
   );
   const isAdmin = Boolean(adminUser);
 
-  const [eventsRes, categories, financeCategories, paymentMethods, formsRes, subsRes, txnsRes, settingsRow, schoolYears, recentVenmoHandles] =
+  const [eventsRes, categories, financeCategories, paymentMethods, formsRes, subsRes, txnsRes, settingsRow, schoolYears, recentVenmoHandles, tournaments] =
     await Promise.all([
       db.prepare('SELECT * FROM events ORDER BY date ASC, start_time ASC').all<EventRow>(),
       getAllCategories(db),
@@ -194,6 +199,7 @@ app.get('/api/bootstrap', async (c) => {
       db.prepare('SELECT * FROM finance_settings WHERE id = 1').first<FinanceSettingsRow>(),
       getAllSchoolYears(db),
       getRecentVenmoHandles(db),
+      getAllTournaments(db),
     ]);
 
   const currentYear = schoolYears.find((y) => y.isCurrent) ?? schoolYears[0];
@@ -218,6 +224,7 @@ app.get('/api/bootstrap', async (c) => {
     schoolYears,
     financeSettings,
     recentVenmoHandles,
+    tournaments,
     isAdmin,
     currentAdminUser: adminUser,
     isDevEnvironment: c.env.APP_ENV === 'development',
@@ -1715,6 +1722,147 @@ app.post('/api/admin/school-years/rollover', async (c) => {
   );
   const schoolYears = await getAllSchoolYears(db);
   return c.json(schoolYears, 201);
+});
+
+// ============================================================================
+// Public & Admin: Tournaments (Interactive Brackets)
+// ============================================================================
+app.get('/api/tournaments', async (c) => {
+  const tournaments = await getAllTournaments(c.env.DB);
+  return c.json(tournaments);
+});
+
+app.post('/api/admin/tournaments', async (c) => {
+  const db = c.env.DB;
+  const body = await c.req.json<{
+    title?: string;
+    eventId?: string;
+    teams?: TournamentTeam[];
+    matches?: TournamentMatch[];
+  }>();
+
+  const title = body.title?.trim();
+  if (!title) {
+    return c.json({ error: 'Tournament title is required.' }, 400);
+  }
+
+  const id = generateServerId('trn');
+  const now = new Date().toISOString();
+  const teams = Array.isArray(body.teams) ? body.teams : [];
+  const matches = Array.isArray(body.matches) ? body.matches : [];
+  const eventId = body.eventId?.trim() || null;
+
+  await db
+    .prepare(
+      `INSERT INTO tournaments (id, title, event_id, teams_json, matches_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(id, title, eventId, JSON.stringify(teams), JSON.stringify(matches), now, now)
+    .run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'tournament.create',
+    'tournament',
+    id,
+    `Created tournament "${title}" (${teams.length} teams)`
+  );
+
+  const created = await db
+    .prepare('SELECT * FROM tournaments WHERE id = ?')
+    .bind(id)
+    .first<TournamentRow>();
+
+  return c.json(mapTournamentRow(created!), 201);
+});
+
+app.put('/api/admin/tournaments/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const existingRow = await db
+    .prepare('SELECT * FROM tournaments WHERE id = ?')
+    .bind(id)
+    .first<TournamentRow>();
+
+  if (!existingRow) {
+    return c.json({ error: 'Tournament not found.' }, 404);
+  }
+
+  const existing = mapTournamentRow(existingRow);
+  const body = await c.req.json<{
+    title?: string;
+    eventId?: string | null;
+    teams?: TournamentTeam[];
+    matches?: TournamentMatch[];
+  }>();
+
+  const nextTitle = body.title !== undefined ? body.title.trim() : existing.title;
+  if (!nextTitle) {
+    return c.json({ error: 'Tournament title cannot be empty.' }, 400);
+  }
+
+  const nextEventId =
+    body.eventId !== undefined ? (body.eventId?.trim() || null) : existing.eventId ?? null;
+  const nextTeams = Array.isArray(body.teams) ? body.teams : existing.teams;
+  const nextMatches = Array.isArray(body.matches) ? body.matches : existing.matches;
+  const now = new Date().toISOString();
+
+  await db
+    .prepare(
+      `UPDATE tournaments
+       SET title = ?, event_id = ?, teams_json = ?, matches_json = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .bind(
+      nextTitle,
+      nextEventId,
+      JSON.stringify(nextTeams),
+      JSON.stringify(nextMatches),
+      now,
+      id
+    )
+    .run();
+
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'tournament.update',
+    'tournament',
+    id,
+    `Updated tournament "${nextTitle}"`
+  );
+
+  const updated = await db
+    .prepare('SELECT * FROM tournaments WHERE id = ?')
+    .bind(id)
+    .first<TournamentRow>();
+
+  return c.json(mapTournamentRow(updated!));
+});
+
+app.delete('/api/admin/tournaments/:id', async (c) => {
+  const db = c.env.DB;
+  const id = c.req.param('id');
+  const existingRow = await db
+    .prepare('SELECT * FROM tournaments WHERE id = ?')
+    .bind(id)
+    .first<TournamentRow>();
+
+  if (!existingRow) {
+    return c.json({ error: 'Tournament not found.' }, 404);
+  }
+
+  await db.prepare('DELETE FROM tournaments WHERE id = ?').bind(id).run();
+  await logAudit(
+    db,
+    c.get('adminUser'),
+    'tournament.delete',
+    'tournament',
+    id,
+    `Deleted tournament "${existingRow.title}"`
+  );
+  return c.json({ ok: true });
 });
 
 // Unknown API routes return JSON 404

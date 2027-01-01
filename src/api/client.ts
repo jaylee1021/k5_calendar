@@ -12,6 +12,9 @@ import type {
   SchoolYear,
   SignUpForm,
   SignUpSubmission,
+  Tournament,
+  TournamentMatch,
+  TournamentTeam,
   VenmoHandleRecord,
 } from '../types';
 
@@ -88,6 +91,7 @@ export interface BootstrapResponse {
   schoolYears: SchoolYear[];
   financeSettings: FinanceSettings;
   recentVenmoHandles?: VenmoHandleRecord[];
+  tournaments?: Tournament[];
   isAdmin: boolean;
   currentAdminUser: AdminUser | null;
   isDevEnvironment: boolean;
@@ -353,6 +357,43 @@ export const ptaApi = {
     request<SchoolYear[]>(
       '/api/admin/school-years/rollover',
       { method: 'POST', body: JSON.stringify(input) },
+      true
+    ),
+
+  getTournaments: () =>
+    request<Tournament[]>('/api/tournaments', { method: 'GET' }),
+
+  createTournament: (input: {
+    title: string;
+    eventId?: string;
+    teams: TournamentTeam[];
+    matches: TournamentMatch[];
+  }) =>
+    request<Tournament>(
+      '/api/admin/tournaments',
+      { method: 'POST', body: JSON.stringify(input) },
+      true
+    ),
+
+  updateTournament: (
+    id: string,
+    updates: {
+      title?: string;
+      eventId?: string | null;
+      teams?: TournamentTeam[];
+      matches?: TournamentMatch[];
+    }
+  ) =>
+    request<Tournament>(
+      `/api/admin/tournaments/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(updates) },
+      true
+    ),
+
+  deleteTournament: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/admin/tournaments/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
       true
     ),
 };

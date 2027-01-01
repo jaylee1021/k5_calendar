@@ -35,6 +35,9 @@ import {
   type SchoolYear,
   type SignUpForm,
   type SignUpSubmission,
+  type Tournament,
+  type TournamentMatch,
+  type TournamentTeam,
   type VenmoHandleRecord,
 } from '../types';
 import { generateId } from '../utils/format';
@@ -52,6 +55,7 @@ interface PTAStoreState {
   schoolYears: SchoolYear[];
   financeSettings: FinanceSettings;
   recentVenmoHandles: VenmoHandleRecord[];
+  tournaments: Tournament[];
 }
 
 export type BackendMode = 'connecting' | 'api' | 'local';
@@ -130,6 +134,25 @@ interface PTAContextValue extends PTAStoreState {
   activateSchoolYear: (id: string) => Promise<void>;
   rolloverSchoolYear: (input: RolloverSchoolYearInput) => Promise<SchoolYear[]>;
 
+  // Tournaments CRUD
+  refreshTournaments: () => Promise<void>;
+  createTournament: (input: {
+    title: string;
+    eventId?: string;
+    teams: TournamentTeam[];
+    matches: TournamentMatch[];
+  }) => Promise<Tournament>;
+  updateTournament: (
+    id: string,
+    updates: {
+      title?: string;
+      eventId?: string | null;
+      teams?: TournamentTeam[];
+      matches?: TournamentMatch[];
+    }
+  ) => Promise<Tournament>;
+  deleteTournament: (id: string) => Promise<void>;
+
   // Local demo reset
   resetDemoData: () => void;
 }
@@ -153,6 +176,7 @@ const defaultState: PTAStoreState = {
   schoolYears: SEED_SCHOOL_YEARS,
   financeSettings: SEED_FINANCE_SETTINGS,
   recentVenmoHandles: DEFAULT_VENMO_HANDLES,
+  tournaments: [],
 };
 
 function loadLocalState(): PTAStoreState {
@@ -193,6 +217,7 @@ function loadLocalState(): PTAStoreState {
         parsed.recentVenmoHandles && parsed.recentVenmoHandles.length > 0
           ? parsed.recentVenmoHandles
           : DEFAULT_VENMO_HANDLES,
+      tournaments: Array.isArray(parsed.tournaments) ? parsed.tournaments : [],
     };
   } catch {
     return defaultState;
@@ -248,6 +273,7 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
           data.recentVenmoHandles && data.recentVenmoHandles.length > 0
             ? data.recentVenmoHandles
             : DEFAULT_VENMO_HANDLES,
+        tournaments: Array.isArray(data.tournaments) ? data.tournaments : [],
       });
       setIsAdminAuthenticated(data.isAdmin);
       setCurrentAdminUser(data.currentAdminUser ?? null);
@@ -1230,6 +1256,112 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
     return nextYears;
   };
 
+  // --- Tournaments CRUD ---
+  const refreshTournaments = useCallback(async () => {
+    if (backendMode === 'local') return;
+    try {
+      const list = await ptaApi.getTournaments();
+      setState((prev) => ({ ...prev, tournaments: list }));
+    } catch {
+      // ignore transient network errors on live refresh
+    }
+  }, [backendMode]);
+
+  const createTournament = async (input: {
+    title: string;
+    eventId?: string;
+    teams: TournamentTeam[];
+    matches: TournamentMatch[];
+  }): Promise<Tournament> => {
+    if (backendMode === 'api') {
+      try {
+        const created = await ptaApi.createTournament(input);
+        setState((prev) => ({
+          ...prev,
+          tournaments: [created, ...prev.tournaments],
+        }));
+        return created;
+      } catch (err) {
+        handleApiError(err);
+      }
+    }
+    const now = new Date().toISOString();
+    const created: Tournament = {
+      id: generateId('trn'),
+      title: input.title.trim(),
+      eventId: input.eventId || undefined,
+      teams: input.teams,
+      matches: input.matches,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setState((prev) => ({
+      ...prev,
+      tournaments: [created, ...prev.tournaments],
+    }));
+    return created;
+  };
+
+  const updateTournament = async (
+    id: string,
+    updates: {
+      title?: string;
+      eventId?: string | null;
+      teams?: TournamentTeam[];
+      matches?: TournamentMatch[];
+    }
+  ): Promise<Tournament> => {
+    if (backendMode === 'api') {
+      try {
+        const updated = await ptaApi.updateTournament(id, updates);
+        setState((prev) => ({
+          ...prev,
+          tournaments: prev.tournaments.map((t) => (t.id === id ? updated : t)),
+        }));
+        return updated;
+      } catch (err) {
+        handleApiError(err);
+      }
+    }
+    const existing = state.tournaments.find((t) => t.id === id);
+    if (!existing) throw new Error('Tournament not found.');
+    const updated: Tournament = {
+      ...existing,
+      title: updates.title !== undefined ? updates.title.trim() : existing.title,
+      eventId:
+        updates.eventId !== undefined
+          ? updates.eventId || undefined
+          : existing.eventId,
+      teams: updates.teams ?? existing.teams,
+      matches: updates.matches ?? existing.matches,
+      updatedAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      tournaments: prev.tournaments.map((t) => (t.id === id ? updated : t)),
+    }));
+    return updated;
+  };
+
+  const deleteTournament = async (id: string) => {
+    if (backendMode === 'api') {
+      try {
+        await ptaApi.deleteTournament(id);
+        setState((prev) => ({
+          ...prev,
+          tournaments: prev.tournaments.filter((t) => t.id !== id),
+        }));
+        return;
+      } catch (err) {
+        handleApiError(err);
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      tournaments: prev.tournaments.filter((t) => t.id !== id),
+    }));
+  };
+
   const resetDemoData = () => {
     localStorage.removeItem(STORAGE_KEY);
     setState(defaultState);
@@ -1285,6 +1417,10 @@ export function PTAProvider({ children }: { children: React.ReactNode }) {
         updateSchoolYear,
         activateSchoolYear,
         rolloverSchoolYear,
+        refreshTournaments,
+        createTournament,
+        updateTournament,
+        deleteTournament,
         resetDemoData,
       }}
     >

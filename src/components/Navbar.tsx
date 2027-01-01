@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   DollarSign,
   ShieldCheck,
+  Trophy,
 } from 'lucide-react';
 import { usePTA } from '../context/PTAContext';
 import type { NavSection } from '../types';
@@ -14,7 +15,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ activeSection, onNavigate }: NavbarProps) {
-  const { signUpForms, events, currentSchoolYear } = usePTA();
+  const { signUpForms, events, tournaments, currentSchoolYear } = usePTA();
   const openFormsCount = signUpForms.filter((f) => isSignUpFormOpen(f)).length;
 
   const navItems: {
@@ -25,6 +26,12 @@ export function Navbar({ activeSection, onNavigate }: NavbarProps) {
   }[] = [
     { id: 'calendar', label: 'Event Calendar', icon: Calendar, badge: events.length },
     { id: 'signups', label: 'Event Sign-Up', icon: ClipboardCheck, badge: openFormsCount },
+    {
+      id: 'tournament',
+      label: 'Tournament',
+      icon: Trophy,
+      badge: tournaments.length > 0 ? tournaments.length : undefined,
+    },
     { id: 'finance', label: 'Finances', icon: DollarSign },
     { id: 'admin', label: 'Admin Portal', icon: ShieldCheck },
   ];
