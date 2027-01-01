@@ -1168,6 +1168,211 @@ export function TournamentView({
   const perMatchHeightPx = maxSlotsInFirstRound * 44 + (maxSlotsInFirstRound > 2 ? 56 : 24);
   const bracketMinHeightPx = Math.max(240, firstRoundMatchCount * perMatchHeightPx);
 
+  const finalMatch = rounds[totalRounds - 1]?.[0];
+  const finalSlotCount = finalMatch ? getMatchTeamIds(finalMatch).length : 2;
+  const showFullPodium = finalSlotCount > 2;
+
+  const renderMatchCard = (match: TournamentMatch, roundIdx: number) => {
+    const isFinalRound = roundIdx === totalRounds - 1;
+    const slotTeamIds = getMatchTeamIds(match);
+    const winnerIds = getMatchWinnerIds(match);
+    const selectionLimit = getMatchSelectionLimit(match, isFinalRound);
+    const isRankedFinal = isFinalRound && slotTeamIds.length > 2;
+    const allSlotsFilled = slotTeamIds.every((id) => Boolean(id));
+    const matchComplete = isMatchComplete(match, isFinalRound);
+    const isPlayable = isAdminAuthenticated && !match.isBye && allSlotsFilled;
+    const showMatchHeader =
+      activeTeamsPerMatch > 2 || slotTeamIds.length > 2 || selectionLimit > 1;
+    // Multi-team Final picks in elimination order: 4th -> 3rd -> 2nd -> 1st
+    const nextPlaceToPick = isRankedFinal
+      ? slotTeamIds.length - winnerIds.length
+      : winnerIds.length + 1;
+
+    return (
+      <div
+        className={`w-full overflow-hidden rounded-xl border shadow-2xs transition ${
+          isFinalRound
+            ? 'border-amber-300 ring-1 ring-amber-200/70'
+            : matchComplete && !match.isBye
+            ? 'border-emerald-200'
+            : isPlayable
+            ? 'border-brand-200 shadow-xs'
+            : 'border-[#E7E2D8]'
+        }`}
+      >
+        {showMatchHeader && (
+          <div className="flex items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-3 py-1.5 text-[11px] font-semibold text-slate-600">
+            <span>{isFinalRound ? 'Final Game' : `Game ${match.matchIndex + 1}`}</span>
+            <span className={matchComplete ? 'text-emerald-700' : 'text-slate-500'}>
+              {matchComplete
+                ? isRankedFinal
+                  ? 'All Placed ✓'
+                  : 'Done ✓'
+                : isRankedFinal
+                ? `Pick ${formatOrdinalPlace(nextPlaceToPick)} Place`
+                : selectionLimit > 1
+                ? `Pick Top ${selectionLimit} (${winnerIds.length}/${selectionLimit})`
+                : 'Pick Winner'}
+            </span>
+          </div>
+        )}
+
+        <div className="divide-y divide-[#EFEAE0]">
+          {slotTeamIds.map((slotTeamId, slotIdx) => {
+            const team = slotTeamId ? teamMap.get(slotTeamId) ?? null : null;
+            const winnerRankIdx = team ? winnerIds.indexOf(team.id) : -1;
+            const isWinner = winnerRankIdx !== -1;
+            const placeNumber = isRankedFinal
+              ? slotTeamIds.length - winnerRankIdx
+              : winnerRankIdx + 1;
+            const isEliminated = Boolean(
+              team && matchComplete && !isWinner && !isRankedFinal
+            );
+            const isByeSlot = match.isBye && !team;
+            const canPickThisSlot =
+              isPlayable &&
+              Boolean(team) &&
+              (isWinner || selectionLimit === 1 || winnerIds.length < selectionLimit);
+
+            const baseClasses =
+              'group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition';
+
+            let stateClasses = 'bg-white text-slate-800';
+            if (isWinner) {
+              if (isRankedFinal) {
+                if (placeNumber === 1) {
+                  stateClasses = 'bg-amber-50 text-amber-950 font-bold';
+                } else if (placeNumber === 2) {
+                  stateClasses = 'bg-slate-100/90 text-slate-900 font-bold';
+                } else if (placeNumber === 3) {
+                  stateClasses = 'bg-orange-50/90 text-orange-950 font-semibold';
+                } else {
+                  stateClasses = 'bg-sky-50/70 text-sky-950 font-semibold';
+                }
+              } else {
+                stateClasses = isFinalRound
+                  ? 'bg-amber-50 text-amber-950 font-bold'
+                  : 'bg-emerald-50 text-emerald-950 font-bold';
+              }
+            } else if (isEliminated) {
+              stateClasses = 'bg-slate-50/70 text-slate-400 line-through';
+            } else if (isByeSlot) {
+              stateClasses = 'bg-slate-50/70 text-slate-400 italic';
+            } else if (!team) {
+              stateClasses = 'bg-[#FCFBF8] text-slate-400';
+            } else if (canPickThisSlot) {
+              stateClasses = 'bg-white text-slate-900 hover:bg-brand-50 cursor-pointer';
+            }
+
+            const seedBadgeClass = isWinner
+              ? isRankedFinal
+                ? placeNumber === 1
+                  ? 'bg-amber-400 text-white'
+                  : placeNumber === 2
+                  ? 'bg-slate-500 text-white'
+                  : placeNumber === 3
+                  ? 'bg-orange-500 text-white'
+                  : 'bg-sky-600 text-white'
+                : isFinalRound
+                ? 'bg-amber-400 text-white'
+                : 'bg-emerald-600 text-white'
+              : 'bg-[#EFEAE0] text-slate-600';
+
+            const content = (
+              <>
+                <div className="flex min-w-0 items-center gap-2">
+                  {team ? (
+                    <>
+                      <span
+                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${seedBadgeClass}`}
+                      >
+                        {team.seed}
+                      </span>
+                      <span className="truncate text-sm">{team.name}</span>
+                    </>
+                  ) : isByeSlot ? (
+                    <span className="text-xs font-medium">BYE — Auto Advance</span>
+                  ) : (
+                    <span className="text-xs">TBD</span>
+                  )}
+                </div>
+
+                <div className="shrink-0">
+                  {isWinner ? (
+                    isRankedFinal ? (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                          placeNumber === 1
+                            ? 'bg-amber-400 text-white'
+                            : placeNumber === 2
+                            ? 'bg-slate-600 text-white'
+                            : placeNumber === 3
+                            ? 'bg-orange-500 text-white'
+                            : 'bg-sky-600 text-white'
+                        }`}
+                      >
+                        {placeNumber === 1
+                          ? '🥇 '
+                          : placeNumber === 2
+                          ? '🥈 '
+                          : placeNumber === 3
+                          ? '🥉 '
+                          : ''}
+                        {formatOrdinalPlace(placeNumber)}
+                      </span>
+                    ) : isFinalRound ? (
+                      <Crown className="h-4 w-4 text-amber-500" />
+                    ) : selectionLimit > 1 ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {formatOrdinalPlace(placeNumber)}
+                      </span>
+                    ) : (
+                      <Check className="h-4 w-4 text-emerald-600" />
+                    )
+                  ) : canPickThisSlot && team ? (
+                    <span className="hidden rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:inline-block">
+                      {isRankedFinal
+                        ? formatOrdinalPlace(nextPlaceToPick)
+                        : selectionLimit > 1
+                        ? 'Advance'
+                        : 'Win'}
+                    </span>
+                  ) : null}
+                </div>
+              </>
+            );
+
+            if (canPickThisSlot && team) {
+              return (
+                <button
+                  key={slotIdx}
+                  type="button"
+                  onClick={() => void handlePickWinner(match.id, team.id)}
+                  title={
+                    isWinner
+                      ? `Click to undo ${team.name} (${formatOrdinalPlace(placeNumber)})`
+                      : isRankedFinal
+                      ? `Click to assign ${formatOrdinalPlace(nextPlaceToPick)} place to ${team.name}`
+                      : `Click to advance ${team.name}`
+                  }
+                  className={`${baseClasses} ${stateClasses}`}
+                >
+                  {content}
+                </button>
+              );
+            }
+
+            return (
+              <div key={slotIdx} className={`${baseClasses} ${stateClasses}`}>
+                {content}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div
       className={
@@ -1401,7 +1606,8 @@ export function TournamentView({
           </div>
         )}
 
-        <div className="overflow-x-auto p-5 sm:p-6">
+        {/* MOBILE / TABLET VIEW (< lg): Sideways (Left-to-Right) Scrollable Bracket */}
+        <div className="overflow-x-auto p-5 sm:p-6 lg:hidden">
           <div className="inline-flex min-w-full items-stretch gap-8 pb-2">
             {rounds.map((roundMatches, roundIdx) => {
               const isFinalRound = roundIdx === totalRounds - 1;
@@ -1445,338 +1651,297 @@ export function TournamentView({
                     className="flex flex-1 flex-col justify-around gap-4"
                     style={{ minHeight: `${bracketMinHeightPx}px` }}
                   >
-                    {roundMatches.map((match) => {
-                      const slotTeamIds = getMatchTeamIds(match);
-                      const winnerIds = getMatchWinnerIds(match);
-                      const selectionLimit = getMatchSelectionLimit(match, isFinalRound);
-                      const isRankedFinal = isFinalRound && slotTeamIds.length > 2;
-                      const allSlotsFilled = slotTeamIds.every((id) => Boolean(id));
-                      const matchComplete = isMatchComplete(match, isFinalRound);
-                      const isPlayable =
-                        isAdminAuthenticated && !match.isBye && allSlotsFilled;
-                      const showMatchHeader =
-                        activeTeamsPerMatch > 2 || slotTeamIds.length > 2 || selectionLimit > 1;
-                      // Multi-team Final picks in elimination order: 4th -> 3rd -> 2nd -> 1st
-                      const nextPlaceToPick = isRankedFinal
-                        ? slotTeamIds.length - winnerIds.length
-                        : winnerIds.length + 1;
-
-                      return (
-                        <div key={match.id} className="relative flex items-center">
-                          {roundIdx > 0 && (
-                            <div
-                              className="pointer-events-none absolute -left-4 top-1/2 h-px w-4 bg-[#D6CFC2]"
-                              aria-hidden="true"
-                            />
-                          )}
-
+                    {roundMatches.map((match) => (
+                      <div key={match.id} className="relative flex items-center">
+                        {roundIdx > 0 && (
                           <div
-                            className={`w-full overflow-hidden rounded-xl border shadow-2xs transition ${
-                              isFinalRound
-                                ? 'border-amber-300 ring-1 ring-amber-200/70'
-                                : matchComplete && !match.isBye
-                                ? 'border-emerald-200'
-                                : isPlayable
-                                ? 'border-brand-200 shadow-xs'
-                                : 'border-[#E7E2D8]'
-                            }`}
-                          >
-                            {showMatchHeader && (
-                              <div className="flex items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-3 py-1.5 text-[11px] font-semibold text-slate-600">
-                                <span>
-                                  {isFinalRound ? 'Final Game' : `Game ${match.matchIndex + 1}`}
-                                </span>
-                                <span
-                                  className={
-                                    matchComplete ? 'text-emerald-700' : 'text-slate-500'
-                                  }
-                                >
-                                  {matchComplete
-                                    ? isRankedFinal
-                                      ? 'All Placed ✓'
-                                      : 'Done ✓'
-                                    : isRankedFinal
-                                    ? `Pick ${formatOrdinalPlace(nextPlaceToPick)} Place`
-                                    : selectionLimit > 1
-                                    ? `Pick Top ${selectionLimit} (${winnerIds.length}/${selectionLimit})`
-                                    : 'Pick Winner'}
-                                </span>
-                              </div>
-                            )}
-
-                            <div className="divide-y divide-[#EFEAE0]">
-                              {slotTeamIds.map((slotTeamId, slotIdx) => {
-                                const team = slotTeamId ? teamMap.get(slotTeamId) ?? null : null;
-                                const winnerRankIdx = team ? winnerIds.indexOf(team.id) : -1;
-                                const isWinner = winnerRankIdx !== -1;
-                                const placeNumber = isRankedFinal
-                                  ? slotTeamIds.length - winnerRankIdx
-                                  : winnerRankIdx + 1;
-                                const isEliminated = Boolean(
-                                  team && matchComplete && !isWinner && !isRankedFinal
-                                );
-                                const isByeSlot = match.isBye && !team;
-                                const canPickThisSlot =
-                                  isPlayable &&
-                                  Boolean(team) &&
-                                  (isWinner ||
-                                    selectionLimit === 1 ||
-                                    winnerIds.length < selectionLimit);
-
-                                const baseClasses =
-                                  'group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition';
-
-                                let stateClasses = 'bg-white text-slate-800';
-                                if (isWinner) {
-                                  if (isRankedFinal) {
-                                    if (placeNumber === 1) {
-                                      stateClasses = 'bg-amber-50 text-amber-950 font-bold';
-                                    } else if (placeNumber === 2) {
-                                      stateClasses = 'bg-slate-100/90 text-slate-900 font-bold';
-                                    } else if (placeNumber === 3) {
-                                      stateClasses = 'bg-orange-50/90 text-orange-950 font-semibold';
-                                    } else {
-                                      stateClasses = 'bg-sky-50/70 text-sky-950 font-semibold';
-                                    }
-                                  } else {
-                                    stateClasses = isFinalRound
-                                      ? 'bg-amber-50 text-amber-950 font-bold'
-                                      : 'bg-emerald-50 text-emerald-950 font-bold';
-                                  }
-                                } else if (isEliminated) {
-                                  stateClasses = 'bg-slate-50/70 text-slate-400 line-through';
-                                } else if (isByeSlot) {
-                                  stateClasses = 'bg-slate-50/70 text-slate-400 italic';
-                                } else if (!team) {
-                                  stateClasses = 'bg-[#FCFBF8] text-slate-400';
-                                } else if (canPickThisSlot) {
-                                  stateClasses =
-                                    'bg-white text-slate-900 hover:bg-brand-50 cursor-pointer';
-                                }
-
-                                const seedBadgeClass = isWinner
-                                  ? isRankedFinal
-                                    ? placeNumber === 1
-                                      ? 'bg-amber-400 text-white'
-                                      : placeNumber === 2
-                                      ? 'bg-slate-500 text-white'
-                                      : placeNumber === 3
-                                      ? 'bg-orange-500 text-white'
-                                      : 'bg-sky-600 text-white'
-                                    : isFinalRound
-                                    ? 'bg-amber-400 text-white'
-                                    : 'bg-emerald-600 text-white'
-                                  : 'bg-[#EFEAE0] text-slate-600';
-
-                                const content = (
-                                  <>
-                                    <div className="flex min-w-0 items-center gap-2">
-                                      {team ? (
-                                        <>
-                                          <span
-                                            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${seedBadgeClass}`}
-                                          >
-                                            {team.seed}
-                                          </span>
-                                          <span className="truncate text-sm">{team.name}</span>
-                                        </>
-                                      ) : isByeSlot ? (
-                                        <span className="text-xs font-medium">
-                                          BYE — Auto Advance
-                                        </span>
-                                      ) : (
-                                        <span className="text-xs">TBD</span>
-                                      )}
-                                    </div>
-
-                                    <div className="shrink-0">
-                                      {isWinner ? (
-                                        isRankedFinal ? (
-                                          <span
-                                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                                              placeNumber === 1
-                                                ? 'bg-amber-400 text-white'
-                                                : placeNumber === 2
-                                                ? 'bg-slate-600 text-white'
-                                                : placeNumber === 3
-                                                ? 'bg-orange-500 text-white'
-                                                : 'bg-sky-600 text-white'
-                                            }`}
-                                          >
-                                            {placeNumber === 1 ? '🥇 ' : placeNumber === 2 ? '🥈 ' : placeNumber === 3 ? '🥉 ' : ''}
-                                            {formatOrdinalPlace(placeNumber)}
-                                          </span>
-                                        ) : isFinalRound ? (
-                                          <Crown className="h-4 w-4 text-amber-500" />
-                                        ) : selectionLimit > 1 ? (
-                                          <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                                            {formatOrdinalPlace(placeNumber)}
-                                          </span>
-                                        ) : (
-                                          <Check className="h-4 w-4 text-emerald-600" />
-                                        )
-                                      ) : canPickThisSlot && team ? (
-                                        <span className="hidden rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:inline-block">
-                                          {isRankedFinal
-                                            ? formatOrdinalPlace(nextPlaceToPick)
-                                            : selectionLimit > 1
-                                            ? 'Advance'
-                                            : 'Win'}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  </>
-                                );
-
-                                if (canPickThisSlot && team) {
-                                  return (
-                                    <button
-                                      key={slotIdx}
-                                      type="button"
-                                      onClick={() => void handlePickWinner(match.id, team.id)}
-                                      title={
-                                        isWinner
-                                          ? `Click to undo ${team.name} (${formatOrdinalPlace(placeNumber)})`
-                                          : isRankedFinal
-                                          ? `Click to assign ${formatOrdinalPlace(nextPlaceToPick)} place to ${team.name}`
-                                          : `Click to advance ${team.name}`
-                                      }
-                                      className={`${baseClasses} ${stateClasses}`}
-                                    >
-                                      {content}
-                                    </button>
-                                  );
-                                }
-
-                                return (
-                                  <div key={slotIdx} className={`${baseClasses} ${stateClasses}`}>
-                                    {content}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {!isFinalRound && (
-                            <div
-                              className="pointer-events-none absolute -right-4 top-1/2 h-px w-4 bg-[#D6CFC2]"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
+                            className="pointer-events-none absolute -left-4 top-1/2 h-px w-4 bg-[#D6CFC2]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {renderMatchCard(match, roundIdx)}
+                        {!isFinalRound && (
+                          <div
+                            className="pointer-events-none absolute -right-4 top-1/2 h-px w-4 bg-[#D6CFC2]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
               );
             })}
 
-            {/* Final Standings / Podium Column */}
-            {totalRounds > 0 && (() => {
-              const finalMatch = rounds[totalRounds - 1]?.[0];
-              const finalSlotCount = finalMatch ? getMatchTeamIds(finalMatch).length : 2;
-              const showFullPodium = finalSlotCount > 2;
-              return (
-                <div className="flex w-60 shrink-0 flex-col">
-                  <div className="mb-4 rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 to-gold-50 px-3.5 py-2 text-center text-amber-950">
-                    <div className="flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider">
-                      <Crown className="h-3.5 w-3.5 text-amber-600" />
-                      {showFullPodium ? 'Final Standings' : 'Champion'}
-                    </div>
-                    <div className="mt-0.5 text-[11px] font-medium text-amber-800/80">
-                      {showFullPodium ? `1st – ${formatOrdinalPlace(finalSlotCount)} Place 🏆` : '1st Place 🏆'}
-                    </div>
+            {/* Final Standings / Podium Column (Mobile sideways) */}
+            {totalRounds > 0 && (
+              <div className="flex w-60 shrink-0 flex-col">
+                <div className="mb-4 rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 to-gold-50 px-3.5 py-2 text-center text-amber-950">
+                  <div className="flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider">
+                    <Crown className="h-3.5 w-3.5 text-amber-600" />
+                    {showFullPodium ? 'Final Standings' : 'Champion'}
                   </div>
-                  <div
-                    className="flex flex-1 flex-col justify-center"
-                    style={{ minHeight: `${bracketMinHeightPx}px` }}
-                  >
-                    <div className="relative flex items-center">
-                      <div
-                        className="pointer-events-none absolute -left-4 top-1/2 h-px w-4 bg-amber-300"
-                        aria-hidden="true"
-                      />
-                      {showFullPodium ? (
-                        <div className="w-full overflow-hidden rounded-2xl border-2 border-amber-300 bg-white shadow-sm">
-                          <div className="divide-y divide-[#EFEAE0]">
-                            {Array.from({ length: finalSlotCount }, (_, idx) => {
-                              const place = idx + 1;
-                              const placedTeam = finalStandingsTeams[idx] ?? null;
-                              const medal =
-                                place === 1
-                                  ? '🥇'
-                                  : place === 2
-                                  ? '🥈'
-                                  : place === 3
-                                  ? '🥉'
-                                  : '4️⃣';
-                              const rowBg =
-                                placedTeam && place === 1
-                                  ? 'bg-amber-50/90'
-                                  : placedTeam && place === 2
-                                  ? 'bg-slate-50'
-                                  : placedTeam && place === 3
-                                  ? 'bg-orange-50/60'
-                                  : 'bg-white';
-                              return (
-                                <div
-                                  key={place}
-                                  className={`flex items-center gap-2.5 px-3.5 py-2.5 ${rowBg}`}
-                                >
-                                  <span className="text-base leading-none">{medal}</span>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                      {formatOrdinalPlace(place)} Place
-                                    </div>
-                                    <div
-                                      className={`truncate text-sm ${
-                                        placedTeam
-                                          ? place === 1
-                                            ? 'font-display font-bold text-brand-900'
-                                            : 'font-semibold text-slate-800'
-                                          : 'text-slate-400'
-                                      }`}
-                                    >
-                                      {placedTeam ? placedTeam.name : 'TBD'}
-                                    </div>
+                  <div className="mt-0.5 text-[11px] font-medium text-amber-800/80">
+                    {showFullPodium
+                      ? `1st – ${formatOrdinalPlace(finalSlotCount)} Place 🏆`
+                      : '1st Place 🏆'}
+                  </div>
+                </div>
+                <div
+                  className="flex flex-1 flex-col justify-center"
+                  style={{ minHeight: `${bracketMinHeightPx}px` }}
+                >
+                  <div className="relative flex items-center">
+                    <div
+                      className="pointer-events-none absolute -left-4 top-1/2 h-px w-4 bg-amber-300"
+                      aria-hidden="true"
+                    />
+                    {showFullPodium ? (
+                      <div className="w-full overflow-hidden rounded-2xl border-2 border-amber-300 bg-white shadow-sm">
+                        <div className="divide-y divide-[#EFEAE0]">
+                          {Array.from({ length: finalSlotCount }, (_, idx) => {
+                            const place = idx + 1;
+                            const placedTeam = finalStandingsTeams[idx] ?? null;
+                            const medal =
+                              place === 1
+                                ? '🥇'
+                                : place === 2
+                                ? '🥈'
+                                : place === 3
+                                ? '🥉'
+                                : '4️⃣';
+                            const rowBg =
+                              placedTeam && place === 1
+                                ? 'bg-amber-50/90'
+                                : placedTeam && place === 2
+                                ? 'bg-slate-50'
+                                : placedTeam && place === 3
+                                ? 'bg-orange-50/60'
+                                : 'bg-white';
+                            return (
+                              <div
+                                key={place}
+                                className={`flex items-center gap-2.5 px-3.5 py-2.5 ${rowBg}`}
+                              >
+                                <span className="text-base leading-none">{medal}</span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    {formatOrdinalPlace(place)} Place
+                                  </div>
+                                  <div
+                                    className={`truncate text-sm ${
+                                      placedTeam
+                                        ? place === 1
+                                          ? 'font-display font-bold text-brand-900'
+                                          : 'font-semibold text-slate-800'
+                                        : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {placedTeam ? placedTeam.name : 'TBD'}
                                   </div>
                                 </div>
-                              );
-                            })}
-                          </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      ) : (
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-full rounded-2xl border-2 p-4 text-center transition ${
+                          championTeam
+                            ? 'border-amber-400 bg-gradient-to-b from-amber-50 to-white shadow-md'
+                            : 'border-dashed border-[#D6CFC2] bg-[#FCFBF8]'
+                        }`}
+                      >
+                        <Trophy
+                          className={`mx-auto h-8 w-8 ${
+                            championTeam ? 'text-amber-500' : 'text-slate-300'
+                          }`}
+                        />
                         <div
-                          className={`w-full rounded-2xl border-2 p-4 text-center transition ${
-                            championTeam
-                              ? 'border-amber-400 bg-gradient-to-b from-amber-50 to-white shadow-md'
-                              : 'border-dashed border-[#D6CFC2] bg-[#FCFBF8]'
+                          className={`mt-2 font-display text-lg font-bold ${
+                            championTeam ? 'text-brand-900' : 'text-slate-400'
                           }`}
                         >
-                          <Trophy
-                            className={`mx-auto h-8 w-8 ${
-                              championTeam ? 'text-amber-500' : 'text-slate-300'
-                            }`}
-                          />
-                          <div
-                            className={`mt-2 font-display text-lg font-bold ${
-                              championTeam ? 'text-brand-900' : 'text-slate-400'
-                            }`}
-                          >
-                            {championTeam ? championTeam.name : 'TBD'}
-                          </div>
-                          <div className="mt-0.5 text-[11px] font-medium text-slate-500">
-                            {championTeam
-                              ? `Seed #${championTeam.seed} Champion!`
-                              : 'Awaiting Final winner'}
-                          </div>
+                          {championTeam ? championTeam.name : 'TBD'}
                         </div>
-                      )}
+                        <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                          {championTeam
+                            ? `Seed #${championTeam.seed} Champion!`
+                            : 'Awaiting Final winner'}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* DESKTOP VIEW (>= lg): Bottom-to-Top Pyramid Bracket (Round 1 at bottom -> Champion at top) */}
+        <div className="hidden overflow-x-auto p-6 lg:block">
+          <div className="mx-auto flex min-w-fit flex-col items-stretch gap-6">
+            {/* Peak: Champion / Final Standings at the very top */}
+            {totalRounds > 0 && (
+              <div className="flex flex-col items-center">
+                {showFullPodium ? (
+                  <div className="w-full max-w-2xl overflow-hidden rounded-2xl border-2 border-amber-300 bg-white shadow-sm">
+                    <div className="flex items-center justify-center gap-1.5 border-b border-amber-200 bg-gradient-to-r from-amber-50 via-gold-50 to-amber-50 px-4 py-2 text-xs font-bold uppercase tracking-wider text-amber-950">
+                      <Crown className="h-4 w-4 text-amber-600" />
+                      Final Standings (1st – {formatOrdinalPlace(finalSlotCount)} Place)
                     </div>
+                    <div
+                      className={`grid divide-x divide-[#EFEAE0] ${
+                        finalSlotCount === 4 ? 'grid-cols-4' : 'grid-cols-3'
+                      }`}
+                    >
+                      {Array.from({ length: finalSlotCount }, (_, idx) => {
+                        const place = idx + 1;
+                        const placedTeam = finalStandingsTeams[idx] ?? null;
+                        const medal =
+                          place === 1
+                            ? '🥇'
+                            : place === 2
+                            ? '🥈'
+                            : place === 3
+                            ? '🥉'
+                            : '4️⃣';
+                        const colBg =
+                          placedTeam && place === 1
+                            ? 'bg-amber-50/90'
+                            : placedTeam && place === 2
+                            ? 'bg-slate-50'
+                            : placedTeam && place === 3
+                            ? 'bg-orange-50/60'
+                            : 'bg-white';
+                        return (
+                          <div
+                            key={place}
+                            className={`flex flex-col items-center px-3 py-3 text-center ${colBg}`}
+                          >
+                            <span className="text-lg leading-none">{medal}</span>
+                            <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              {formatOrdinalPlace(place)} Place
+                            </div>
+                            <div
+                              className={`mt-0.5 w-full truncate text-sm ${
+                                placedTeam
+                                  ? place === 1
+                                    ? 'font-display font-bold text-brand-900'
+                                    : 'font-semibold text-slate-800'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {placedTeam ? placedTeam.name : 'TBD'}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className={`w-64 rounded-2xl border-2 px-5 py-4 text-center transition ${
+                      championTeam
+                        ? 'border-amber-400 bg-gradient-to-b from-amber-50 to-white shadow-md'
+                        : 'border-dashed border-[#D6CFC2] bg-[#FCFBF8]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                      <Crown className="h-3.5 w-3.5 text-amber-600" />
+                      Champion
+                    </div>
+                    <Trophy
+                      className={`mx-auto mt-1.5 h-7 w-7 ${
+                        championTeam ? 'text-amber-500' : 'text-slate-300'
+                      }`}
+                    />
+                    <div
+                      className={`mt-1 font-display text-lg font-bold ${
+                        championTeam ? 'text-brand-900' : 'text-slate-400'
+                      }`}
+                    >
+                      {championTeam ? championTeam.name : 'TBD'}
+                    </div>
+                  </div>
+                )}
+                {/* Vertical connector down from Champion to Final */}
+                <div className="h-5 w-0.5 bg-amber-300" aria-hidden="true" />
+              </div>
+            )}
+
+            {/* Reversed Round Tiers: Final near top -> Semifinals -> ... -> Round 1 at bottom */}
+            {[...rounds].reverse().map((roundMatches, revIdx) => {
+              const roundIdx = totalRounds - 1 - revIdx;
+              const isFinalRound = roundIdx === totalRounds - 1;
+              const isFirstRound = roundIdx === 0;
+              const roundLabel = getRoundLabel(roundIdx, totalRounds, activeTeamsPerMatch);
+              const roundSub = getRoundSubtitle(
+                roundIdx,
+                totalRounds,
+                activeTeamsPerMatch,
+                roundMatches
+              );
+              const playableMatches = roundMatches.filter((m) => !m.isBye);
+              const completedCount = playableMatches.filter((m) =>
+                isMatchComplete(m, isFinalRound)
+              ).length;
+              const cardWidthClass = roundMatches.length >= 6 ? 'w-56' : 'w-64';
+
+              return (
+                <div key={roundIdx} className="flex flex-col items-stretch">
+                  {/* Centered Round Pill Divider */}
+                  <div className="mb-3 flex items-center gap-3">
+                    <div className="h-px flex-1 bg-[#EFEAE0]" />
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-bold uppercase tracking-wider ${
+                        isFinalRound
+                          ? 'border-amber-300 bg-amber-50 text-amber-950'
+                          : 'border-[#E7E2D8] bg-[#FAF8F4] text-slate-700'
+                      }`}
+                    >
+                      {isFinalRound && <Trophy className="h-3.5 w-3.5 text-amber-600" />}
+                      {roundLabel}
+                      <span className="font-medium normal-case tracking-normal text-slate-500">
+                        · {roundSub}
+                        {playableMatches.length > 0 &&
+                          ` · ${completedCount}/${playableMatches.length} done`}
+                      </span>
+                    </span>
+                    <div className="h-px flex-1 bg-[#EFEAE0]" />
+                  </div>
+
+                  {/* Matches Row (evenly distributed horizontally across the tier) */}
+                  <div className="flex items-start justify-around gap-4">
+                    {roundMatches.map((match) => (
+                      <div
+                        key={match.id}
+                        className={`relative flex shrink-0 flex-col items-center ${cardWidthClass}`}
+                      >
+                        {/* Upward stem connecting to next round above */}
+                        {!isFinalRound && (
+                          <div
+                            className="h-4 w-px bg-[#D6CFC2]"
+                            aria-hidden="true"
+                          />
+                        )}
+
+                        {renderMatchCard(match, roundIdx)}
+
+                        {/* Downward stem connecting from previous round below */}
+                        {!isFirstRound && (
+                          <div
+                            className="h-4 w-px bg-[#D6CFC2]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
               );
-            })()}
+            })}
           </div>
         </div>
       </div>
