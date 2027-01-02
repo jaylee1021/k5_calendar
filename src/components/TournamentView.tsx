@@ -26,9 +26,13 @@ import {
 import { usePTA } from '../context/PTAContext';
 import type { Tournament, TournamentMatch, TournamentTeam } from '../types';
 import {
+  balanceTeamsIntoGroups,
   describeBracketStructure,
+  describeCustomGroupStructure,
   formatOrdinalPlace,
   generateBracketMatches,
+  generateCustomGroupBracketMatches,
+  getAllianceFinalOutcome,
   getBracketSize,
   getFinalStandingsIds,
   getMatchSelectionLimit,
@@ -40,8 +44,10 @@ import {
   groupMatchesByRound,
   isMatchComplete,
   MAX_TOURNAMENT_TEAMS,
+  selectAllianceFinalSide,
   selectMatchWinner,
   shuffleTeams,
+  type CustomFinalFormat,
 } from '../utils/bracket';
 import { formatDateShort, generateId } from '../utils/format';
 
@@ -87,8 +93,12 @@ export function TournamentView({
   // Draft state for /tournament/new or /tournament?id=...&edit=1
   const [draftTitle, setDraftTitle] = useState('');
   const [draftEventId, setDraftEventId] = useState('');
+  const [draftSetupMode, setDraftSetupMode] = useState<'auto' | 'custom'>('auto');
   const [draftTeamsPerMatch, setDraftTeamsPerMatch] = useState<number>(2);
   const [draftAdvancersPerMatch, setDraftAdvancersPerMatch] = useState<number>(1);
+  const [draftGroupCount, setDraftGroupCount] = useState<number>(4);
+  const [draftFinalFormat, setDraftFinalFormat] = useState<CustomFinalFormat>('direct');
+  const [newTeamGroupTarget, setNewTeamGroupTarget] = useState<'auto' | number>('auto');
   const [draftTeams, setDraftTeams] = useState<TournamentTeam[]>([]);
   const [newTeamName, setNewTeamName] = useState('');
   const [showBulkPaste, setShowBulkPaste] = useState(false);
@@ -121,8 +131,12 @@ export function TournamentView({
     if (mode === 'create') {
       setDraftTitle(suggestedYutEvent ? suggestedYutEvent.title : 'K5 윷놀이 대회');
       setDraftEventId(suggestedYutEvent?.id ?? '');
+      setDraftSetupMode('auto');
       setDraftTeamsPerMatch(2);
       setDraftAdvancersPerMatch(1);
+      setDraftGroupCount(4);
+      setDraftFinalFormat('direct');
+      setNewTeamGroupTarget('auto');
       setDraftTeams([]);
       setIsPresenterMode(false);
       setTimeout(() => newTeamInputRef.current?.focus(), 60);
@@ -131,6 +145,30 @@ export function TournamentView({
       setDraftEventId(activeTournament.eventId ?? '');
       setDraftTeamsPerMatch(activeTournament.teamsPerMatch ?? 2);
       setDraftAdvancersPerMatch(activeTournament.advancersPerMatch ?? 1);
+      const hasCustomGroups = activeTournament.teams.some(
+        (t) => typeof t.groupIndex === 'number'
+      );
+      setDraftSetupMode(hasCustomGroups ? 'custom' : 'auto');
+      if (hasCustomGroups) {
+        const maxG = Math.max(
+          0,
+          ...activeTournament.teams.map((t) => t.groupIndex ?? 0)
+        );
+        setDraftGroupCount(Math.max(2, maxG + 1));
+        const existingRounds = groupMatchesByRound(activeTournament.matches);
+        const existingFinal = existingRounds[existingRounds.length - 1]?.[0];
+        if (existingFinal?.isAllianceFinal) {
+          setDraftFinalFormat('alliance');
+        } else if (existingRounds.length <= 2) {
+          setDraftFinalFormat('direct');
+        } else {
+          setDraftFinalFormat('auto');
+        }
+      } else {
+        setDraftGroupCount(4);
+        setDraftFinalFormat('direct');
+      }
+      setNewTeamGroupTarget('auto');
       setDraftTeams(activeTournament.teams.map((t) => ({ ...t })));
       setIsPresenterMode(false);
     } else if (mode === 'list') {
@@ -175,6 +213,54 @@ export function TournamentView({
   };
 
   // --- Draft Team Management ---
+  const findSmallestGroupIndex = (teams: TournamentTeam[], groupCount: number): number => {
+    const counts = Array.from({ length: groupCount }, () => 0);
+    teams.forEach((t) => {
+      const g = typeof t.groupIndex === 'number' && t.groupIndex >= 0 && t.groupIndex < groupCount
+        ? t.groupIndex
+        : 0;
+      counts[g] += 1;
+    });
+    let bestIdx = 0;
+    for (let i = 1; i < counts.length; i++) {
+      if (counts[i] < counts[bestIdx]) bestIdx = i;
+    }
+    return bestIdx;
+  };
+
+  const handleSwitchSetupMode = (nextMode: 'auto' | 'custom') => {
+    setDraftSetupMode(nextMode);
+    if (nextMode === 'custom') {
+      const suggestedGroups =
+        draftTeams.length >= 2
+          ? Math.max(2, Math.min(16, Math.ceil(draftTeams.length / Math.max(2, draftTeamsPerMatch))))
+          : draftGroupCount;
+      setDraftGroupCount(suggestedGroups);
+      if (draftTeams.length > 0 && !draftTeams.some((t) => typeof t.groupIndex === 'number')) {
+        setDraftTeams((prev) => balanceTeamsIntoGroups(prev, suggestedGroups, false));
+      }
+    } else {
+      setDraftTeams((prev) => prev.map(({ groupIndex: _ignored, ...rest }) => rest));
+    }
+  };
+
+  const handleChangeGroupCount = (nextCount: number) => {
+    const clamped = Math.max(2, Math.min(16, nextCount));
+    setDraftGroupCount(clamped);
+    if (typeof newTeamGroupTarget === 'number' && newTeamGroupTarget >= clamped) {
+      setNewTeamGroupTarget('auto');
+    }
+    setDraftTeams((prev) =>
+      prev.length > 0 ? balanceTeamsIntoGroups(prev, clamped, false) : prev
+    );
+  };
+
+  const handleAssignTeamGroup = (teamId: string, nextGroupIdx: number) => {
+    setDraftTeams((prev) =>
+      prev.map((t) => (t.id === teamId ? { ...t, groupIndex: nextGroupIdx } : t))
+    );
+  };
+
   const handleAddSingleTeam = () => {
     const clean = newTeamName.trim();
     if (!clean) return;
@@ -182,10 +268,23 @@ export function TournamentView({
       setErrorMsg(`Maximum of ${MAX_TOURNAMENT_TEAMS} teams per tournament.`);
       return;
     }
-    setDraftTeams((prev) => [
-      ...prev,
-      { id: generateId('team'), name: clean, seed: prev.length + 1 },
-    ]);
+    setDraftTeams((prev) => {
+      const assignedGroup =
+        draftSetupMode === 'custom'
+          ? newTeamGroupTarget === 'auto'
+            ? findSmallestGroupIndex(prev, draftGroupCount)
+            : Math.min(draftGroupCount - 1, newTeamGroupTarget)
+          : undefined;
+      return [
+        ...prev,
+        {
+          id: generateId('team'),
+          name: clean,
+          seed: prev.length + 1,
+          ...(assignedGroup !== undefined ? { groupIndex: assignedGroup } : {}),
+        },
+      ];
+    });
     setNewTeamName('');
     setErrorMsg(null);
     newTeamInputRef.current?.focus();
@@ -200,14 +299,19 @@ export function TournamentView({
 
     const remaining = MAX_TOURNAMENT_TEAMS - draftTeams.length;
     const toAdd = lines.slice(0, remaining);
-    setDraftTeams((prev) => [
-      ...prev,
-      ...toAdd.map((name, idx) => ({
-        id: generateId('team'),
-        name,
-        seed: prev.length + idx + 1,
-      })),
-    ]);
+    setDraftTeams((prev) => {
+      const combined: TournamentTeam[] = [
+        ...prev,
+        ...toAdd.map((name, idx) => ({
+          id: generateId('team'),
+          name,
+          seed: prev.length + idx + 1,
+        })),
+      ];
+      return draftSetupMode === 'custom'
+        ? balanceTeamsIntoGroups(combined, draftGroupCount, false)
+        : combined;
+    });
     setBulkPasteText('');
     setShowBulkPaste(false);
     setErrorMsg(
@@ -234,7 +338,15 @@ export function TournamentView({
   };
 
   const handleShuffleDraftTeams = () => {
-    setDraftTeams((prev) => shuffleTeams(prev));
+    if (draftSetupMode === 'custom') {
+      setDraftTeams((prev) => balanceTeamsIntoGroups(prev, draftGroupCount, true));
+    } else {
+      setDraftTeams((prev) => shuffleTeams(prev));
+    }
+  };
+
+  const handleAutoBalanceGroups = () => {
+    setDraftTeams((prev) => balanceTeamsIntoGroups(prev, draftGroupCount, false));
   };
 
   const handleStartRenameTeam = (team: TournamentTeam) => {
@@ -266,26 +378,74 @@ export function TournamentView({
       return;
     }
 
+    const normalizedTeams: TournamentTeam[] =
+      draftSetupMode === 'custom'
+        ? draftTeams.map((t, idx) => ({
+            ...t,
+            seed: idx + 1,
+            groupIndex:
+              typeof t.groupIndex === 'number' &&
+              t.groupIndex >= 0 &&
+              t.groupIndex < draftGroupCount
+                ? t.groupIndex
+                : idx % draftGroupCount,
+          }))
+        : draftTeams.map(({ groupIndex: _ignored, ...rest }, idx) => ({
+            ...rest,
+            seed: idx + 1,
+          }));
+
+    const maxCustomGroupSize =
+      draftSetupMode === 'custom'
+        ? Math.max(
+            2,
+            ...Array.from({ length: draftGroupCount }, (_, gIdx) =>
+              normalizedTeams.filter((t) => t.groupIndex === gIdx).length
+            )
+          )
+        : draftTeamsPerMatch;
+
+    const effectiveTeamsPerMatch =
+      draftSetupMode === 'custom' ? Math.min(8, maxCustomGroupSize) : draftTeamsPerMatch;
+
     const effectiveAdvancers =
-      draftTeamsPerMatch === 2 ? 1 : Math.min(draftAdvancersPerMatch, draftTeamsPerMatch - 1);
+      draftSetupMode === 'custom'
+        ? Math.max(1, Math.min(2, draftAdvancersPerMatch))
+        : draftTeamsPerMatch === 2
+        ? 1
+        : Math.min(draftAdvancersPerMatch, draftTeamsPerMatch - 1);
 
     if (mode === 'edit' && activeTournament) {
       const hasRecordedWinners = activeTournament.matches.some(
         (m) => !m.isBye && getMatchWinnerIds(m).length > 0
       );
+      const prevWasCustom = activeTournament.teams.some(
+        (t) => typeof t.groupIndex === 'number'
+      );
+      const prevRounds = groupMatchesByRound(activeTournament.matches);
+      const prevFinal = prevRounds[prevRounds.length - 1]?.[0];
+      const prevFinalFormat: CustomFinalFormat = prevFinal?.isAllianceFinal
+        ? 'alliance'
+        : prevRounds.length <= 2
+        ? 'direct'
+        : 'auto';
+
       const formatChanged =
-        (activeTournament.teamsPerMatch ?? 2) !== draftTeamsPerMatch ||
+        prevWasCustom !== (draftSetupMode === 'custom') ||
+        (draftSetupMode === 'custom' && prevFinalFormat !== draftFinalFormat) ||
+        (activeTournament.teamsPerMatch ?? 2) !== effectiveTeamsPerMatch ||
         (activeTournament.advancersPerMatch ?? 1) !== effectiveAdvancers;
       const teamSetChanged =
         formatChanged ||
-        draftTeams.length !== activeTournament.teams.length ||
-        draftTeams.some(
+        normalizedTeams.length !== activeTournament.teams.length ||
+        normalizedTeams.some(
           (t, idx) =>
             activeTournament.teams[idx]?.id !== t.id ||
-            activeTournament.teams[idx]?.seed !== t.seed
+            activeTournament.teams[idx]?.seed !== t.seed ||
+            activeTournament.teams[idx]?.groupIndex !== t.groupIndex
         );
 
-      // If only title / event / team names changed (same team IDs, seed order & format), keep match winners!
+      // If only title / event / team names changed (same team IDs, seed order, groups & format), keep match winners!
       if (!teamSetChanged) {
         setIsSubmittingDraft(true);
         setErrorMsg(null);
@@ -293,9 +453,9 @@ export function TournamentView({
           await updateTournament(activeTournament.id, {
             title: cleanTitle,
             eventId: draftEventId || null,
-            teamsPerMatch: draftTeamsPerMatch,
+            teamsPerMatch: effectiveTeamsPerMatch,
             advancersPerMatch: effectiveAdvancers,
-            teams: draftTeams,
+            teams: normalizedTeams,
           });
           onNavigateTournament('detail', activeTournament.id);
         } catch (err) {
@@ -309,18 +469,27 @@ export function TournamentView({
       if (
         hasRecordedWinners &&
         !window.confirm(
-          'Rebuilding the bracket with the updated format or team list will reset existing match winners. Continue?'
+          'Rebuilding the bracket with the updated format, groups, or team list will reset existing match winners. Continue?'
         )
       ) {
         return;
       }
     }
 
-    const generatedMatches = generateBracketMatches(
-      draftTeams,
-      draftTeamsPerMatch,
-      effectiveAdvancers
-    );
+    const generatedMatches =
+      draftSetupMode === 'custom'
+        ? generateCustomGroupBracketMatches(
+            normalizedTeams,
+            draftGroupCount,
+            effectiveAdvancers,
+            draftFinalFormat
+          )
+        : generateBracketMatches(
+            normalizedTeams,
+            effectiveTeamsPerMatch,
+            effectiveAdvancers
+          );
+
     setIsSubmittingDraft(true);
     setErrorMsg(null);
 
@@ -329,9 +498,9 @@ export function TournamentView({
         const created = await createTournament({
           title: cleanTitle,
           eventId: draftEventId || undefined,
-          teamsPerMatch: draftTeamsPerMatch,
+          teamsPerMatch: effectiveTeamsPerMatch,
           advancersPerMatch: effectiveAdvancers,
-          teams: draftTeams,
+          teams: normalizedTeams,
           matches: generatedMatches,
         });
         onNavigateTournament('detail', created.id);
@@ -339,9 +508,9 @@ export function TournamentView({
         await updateTournament(activeTournament.id, {
           title: cleanTitle,
           eventId: draftEventId || null,
-          teamsPerMatch: draftTeamsPerMatch,
+          teamsPerMatch: effectiveTeamsPerMatch,
           advancersPerMatch: effectiveAdvancers,
-          teams: draftTeams,
+          teams: normalizedTeams,
           matches: generatedMatches,
         });
         setOptimisticMatches(null);
@@ -357,16 +526,35 @@ export function TournamentView({
   const handleResetBracket = async (target: Tournament) => {
     if (
       !window.confirm(
-        `Reset all match results for "${target.title}"? Teams and seeding will be kept.`
+        `Reset all match results for "${target.title}"? Teams and group assignments will be kept.`
       )
     ) {
       return;
     }
-    const freshMatches = generateBracketMatches(
-      target.teams,
-      target.teamsPerMatch ?? 2,
-      target.advancersPerMatch ?? 1
-    );
+    const hasCustomGroups = target.teams.some((t) => typeof t.groupIndex === 'number');
+    let freshMatches: TournamentMatch[];
+    if (hasCustomGroups) {
+      const maxG = Math.max(0, ...target.teams.map((t) => t.groupIndex ?? 0));
+      const existingRounds = groupMatchesByRound(target.matches);
+      const existingFinal = existingRounds[existingRounds.length - 1]?.[0];
+      const finalFmt: CustomFinalFormat = existingFinal?.isAllianceFinal
+        ? 'alliance'
+        : existingRounds.length <= 2
+        ? 'direct'
+        : 'auto';
+      freshMatches = generateCustomGroupBracketMatches(
+        target.teams,
+        maxG + 1,
+        target.advancersPerMatch ?? 1,
+        finalFmt
+      );
+    } else {
+      freshMatches = generateBracketMatches(
+        target.teams,
+        target.teamsPerMatch ?? 2,
+        target.advancersPerMatch ?? 1
+      );
+    }
     setOptimisticMatches(freshMatches);
     setSaveStatus('saving');
     try {
@@ -418,6 +606,24 @@ export function TournamentView({
     }
   };
 
+  const handlePickAllianceSide = async (matchId: string, side: 'A' | 'B') => {
+    if (!isAdminAuthenticated || !activeTournament) return;
+    const nextMatches = selectAllianceFinalSide(displayedMatches, matchId, side);
+    setOptimisticMatches(nextMatches);
+    setSaveStatus('saving');
+    setErrorMsg(null);
+    try {
+      await updateTournament(activeTournament.id, { matches: nextMatches });
+      setOptimisticMatches(null);
+      setSaveStatus('saved');
+      setTimeout(() => setSaveStatus('idle'), 1800);
+    } catch (err) {
+      setOptimisticMatches(null);
+      setSaveStatus('error');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save match result.');
+    }
+  };
+
   const teamMap = useMemo(() => {
     const map = new Map<string, TournamentTeam>();
     for (const t of activeTournament?.teams ?? []) {
@@ -428,6 +634,21 @@ export function TournamentView({
 
   const rounds = useMemo(() => groupMatchesByRound(displayedMatches), [displayedMatches]);
   const totalRounds = rounds.length;
+  const allianceOutcome = useMemo(
+    () => getAllianceFinalOutcome(displayedMatches),
+    [displayedMatches]
+  );
+  const allianceWinningTeams = useMemo(() => {
+    if (!allianceOutcome || !allianceOutcome.winningSide) return [];
+    const ids =
+      allianceOutcome.winningSide === 'A'
+        ? allianceOutcome.sideAIds
+        : allianceOutcome.sideBIds;
+    return ids
+      .map((id) => (id ? teamMap.get(id) ?? null : null))
+      .filter((t): t is TournamentTeam => Boolean(t));
+  }, [allianceOutcome, teamMap]);
+
   const finalStandingsIds = useMemo(
     () => getFinalStandingsIds(displayedMatches),
     [displayedMatches]
@@ -438,15 +659,28 @@ export function TournamentView({
   );
   const championTeam = finalStandingsTeams[0] ?? null;
 
-  const draftBracketSummary = useMemo(
-    () =>
-      describeBracketStructure(
-        draftTeams.length,
-        draftTeamsPerMatch,
-        draftTeamsPerMatch === 2 ? 1 : draftAdvancersPerMatch
-      ),
-    [draftTeams.length, draftTeamsPerMatch, draftAdvancersPerMatch]
-  );
+  const draftBracketSummary = useMemo(() => {
+    if (draftSetupMode === 'custom') {
+      return describeCustomGroupStructure(
+        draftTeams,
+        draftGroupCount,
+        draftAdvancersPerMatch,
+        draftFinalFormat
+      );
+    }
+    return describeBracketStructure(
+      draftTeams.length,
+      draftTeamsPerMatch,
+      draftTeamsPerMatch === 2 ? 1 : draftAdvancersPerMatch
+    );
+  }, [
+    draftSetupMode,
+    draftTeams,
+    draftGroupCount,
+    draftTeamsPerMatch,
+    draftAdvancersPerMatch,
+    draftFinalFormat,
+  ]);
 
   // =========================================================================
   // PAGE 1: TOURNAMENTS LIST (/tournament)
@@ -550,20 +784,34 @@ export function TournamentView({
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {tournaments.map((t) => {
               const linked = t.eventId ? eventMap.get(t.eventId) ?? null : null;
+              const tAlliance = getAllianceFinalOutcome(t.matches);
+              const tAllianceWinners =
+                tAlliance && tAlliance.winningSide
+                  ? (tAlliance.winningSide === 'A' ? tAlliance.sideAIds : tAlliance.sideBIds)
+                      .map((id) => (id ? t.teams.find((tm) => tm.id === id) ?? null : null))
+                      .filter((tm): tm is TournamentTeam => Boolean(tm))
+                  : [];
               const champId = getTournamentChampionId(t.matches);
               const champ = champId ? t.teams.find((tm) => tm.id === champId) ?? null : null;
+              const champLabel =
+                tAllianceWinners.length > 0
+                  ? tAllianceWinners.map((tm) => tm.name).join(' · ')
+                  : champ?.name ?? null;
               const maxRoundIdx =
                 t.matches.length > 0 ? Math.max(...t.matches.map((m) => m.roundIndex)) : 0;
               const playableMatches = t.matches.filter((m) => !m.isBye);
               const completedCount = playableMatches.filter((m) =>
                 isMatchComplete(m, m.roundIndex === maxRoundIdx)
               ).length;
+              const isCustom = t.teams.some((tm) => typeof tm.groupIndex === 'number');
+              const r0Count = t.matches.filter((m) => m.roundIndex === 0).length;
               const teamsPerGame = t.teamsPerMatch ?? 2;
               const advPerGame = t.advancersPerMatch ?? 1;
-              const formatLabel =
-                teamsPerGame > 2
-                  ? `${teamsPerGame} per Game${advPerGame > 1 ? ` · Top ${advPerGame} Advance` : ''}`
-                  : `Round of ${getBracketSize(t.teams.length)}`;
+              const formatLabel = isCustom
+                ? `${r0Count} Custom Groups`
+                : teamsPerGame > 2
+                ? `${teamsPerGame} per Game${advPerGame > 1 ? ` · Top ${advPerGame} Advance` : ''}`
+                : `Round of ${getBracketSize(t.teams.length)}`;
 
               return (
                 <div
@@ -605,10 +853,12 @@ export function TournamentView({
                       </div>
                     )}
 
-                    {champ && (
+                    {champLabel && (
                       <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs font-bold text-amber-950">
                         <Trophy className="h-4 w-4 shrink-0 text-amber-500" />
-                        <span>Champion: {champ.name}</span>
+                        <span>
+                          {tAllianceWinners.length > 0 ? 'Champions' : 'Champion'}: {champLabel}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -803,71 +1053,70 @@ export function TournamentView({
             </div>
           </div>
 
-          {/* Match Format Selector (2, 3, or 4 teams competing in one game) */}
-          <div className="mt-5 rounded-xl border border-[#E7E2D8] bg-[#FAF8F4] p-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  Teams Competing per Game
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { value: 2, label: '2 Teams', sub: '1 vs 1' },
-                    { value: 3, label: '3 Teams', sub: '3-Way' },
-                    { value: 4, label: '4 Teams', sub: '4-Way' },
-                  ].map((opt) => {
-                    const active = draftTeamsPerMatch === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          setDraftTeamsPerMatch(opt.value);
-                          if (opt.value === 2) setDraftAdvancersPerMatch(1);
-                        }}
-                        className={`rounded-xl border px-2.5 py-2 text-center transition ${
-                          active
-                            ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
-                            : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#F5F1E8]'
-                        }`}
-                      >
-                        <div className="text-xs font-bold">{opt.label}</div>
-                        <div
-                          className={`text-[10px] ${
-                            active ? 'text-brand-100' : 'text-slate-400'
-                          }`}
-                        >
-                          {opt.sub}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+          {/* Match Format Selector (Auto Bracket vs Custom Group Sizes) */}
+          <div className="mt-5 space-y-4 rounded-xl border border-[#E7E2D8] bg-[#FAF8F4] p-4">
+            {/* Setup Mode Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl border border-[#D6CFC2] bg-white p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchSetupMode('auto')}
+                  className={`rounded-lg px-3 py-1.5 font-bold transition ${
+                    draftSetupMode === 'auto'
+                      ? 'bg-brand-700 text-white shadow-2xs'
+                      : 'text-slate-600 hover:bg-[#FAF8F4]'
+                  }`}
+                >
+                  Auto Bracket
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchSetupMode('custom')}
+                  className={`rounded-lg px-3 py-1.5 font-bold transition ${
+                    draftSetupMode === 'custom'
+                      ? 'bg-brand-700 text-white shadow-2xs'
+                      : 'text-slate-600 hover:bg-[#FAF8F4]'
+                  }`}
+                >
+                  Custom Groups (e.g., 4, 4, 3, 3, 3, 3)
+                </button>
               </div>
+              <span className="text-[11px] text-slate-500">
+                {draftSetupMode === 'custom'
+                  ? 'Pick how many Round-1 groups & customize how many teams go in each group.'
+                  : 'Automatically splits all teams evenly into games.'}
+              </span>
+            </div>
 
-              {draftTeamsPerMatch > 2 ? (
+            {draftSetupMode === 'auto' ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                    Winners Advancing per Game
+                    Teams Competing per Game
                   </label>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1.5">
                     {[
-                      { value: 1, label: 'Top 1 Winner', sub: '1st place advances' },
-                      { value: 2, label: 'Top 2 Winners', sub: '1st & 2nd advance' },
+                      { value: 2, label: '2', sub: '1 vs 1' },
+                      { value: 3, label: '3', sub: '3-Way' },
+                      { value: 4, label: '4', sub: '4-Way' },
+                      { value: 5, label: '5', sub: '5-Way' },
                     ].map((opt) => {
-                      const active = draftAdvancersPerMatch === opt.value;
+                      const active = draftTeamsPerMatch === opt.value;
                       return (
                         <button
                           key={opt.value}
                           type="button"
-                          onClick={() => setDraftAdvancersPerMatch(opt.value)}
-                          className={`rounded-xl border px-2.5 py-2 text-center transition ${
+                          onClick={() => {
+                            setDraftTeamsPerMatch(opt.value);
+                            if (opt.value === 2) setDraftAdvancersPerMatch(1);
+                          }}
+                          className={`rounded-xl border px-2 py-2 text-center transition ${
                             active
                               ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
                               : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#F5F1E8]'
                           }`}
                         >
-                          <div className="text-xs font-bold">{opt.label}</div>
+                          <div className="text-xs font-bold">{opt.label} Teams</div>
                           <div
                             className={`text-[10px] ${
                               active ? 'text-brand-100' : 'text-slate-400'
@@ -879,16 +1128,168 @@ export function TournamentView({
                       );
                     })}
                   </div>
-                  <p className="mt-1.5 text-[11px] text-slate-500">
-                    In the Final, you can rank 1st, 2nd, 3rd, and 4th place.
+                </div>
+
+                {draftTeamsPerMatch > 2 ? (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                      Winners Advancing per Game
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { value: 1, label: 'Top 1 Winner', sub: '1st place advances' },
+                        { value: 2, label: 'Top 2 Winners', sub: '1st & 2nd advance' },
+                      ].map((opt) => {
+                        const active = draftAdvancersPerMatch === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setDraftAdvancersPerMatch(opt.value)}
+                            className={`rounded-xl border px-2.5 py-2 text-center transition ${
+                              active
+                                ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
+                                : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#F5F1E8]'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{opt.label}</div>
+                            <div
+                              className={`text-[10px] ${
+                                active ? 'text-brand-100' : 'text-slate-400'
+                              }`}
+                            >
+                              {opt.sub}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-500">
+                      In the Final, rank places in elimination order (4th → 3rd → 2nd → 1st).
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex items-center text-xs text-slate-500">
+                    Classic head-to-head single-elimination bracket (Round of 4 / 8 / 16 / 32 / 64). Switch to <strong>3, 4, or 5 Teams</strong> or <strong>Custom Groups</strong> for 윷놀이 tables!
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  {/* Number of Round-1 Groups */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                      Number of Round-1 Groups
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={draftGroupCount <= 2}
+                        onClick={() => handleChangeGroupCount(draftGroupCount - 1)}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D6CFC2] bg-white text-sm font-bold text-slate-700 hover:bg-[#F5F1E8] disabled:opacity-40"
+                        aria-label="Decrease groups"
+                      >
+                        −
+                      </button>
+                      <div className="flex-1 rounded-xl border border-[#D6CFC2] bg-white px-3 py-2 text-center text-sm font-bold text-brand-900">
+                        {draftGroupCount} Groups
+                      </div>
+                      <button
+                        type="button"
+                        disabled={draftGroupCount >= 16}
+                        onClick={() => handleChangeGroupCount(draftGroupCount + 1)}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D6CFC2] bg-white text-sm font-bold text-slate-700 hover:bg-[#F5F1E8] disabled:opacity-40"
+                        aria-label="Increase groups"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Winners Advancing per Group */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                      Advancing per Group
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { value: 1, label: 'Top 1', sub: '1 winner' },
+                        { value: 2, label: 'Top 2', sub: '1st & 2nd' },
+                      ].map((opt) => {
+                        const active = draftAdvancersPerMatch === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setDraftAdvancersPerMatch(opt.value)}
+                            className={`rounded-xl border px-2 py-2 text-center transition ${
+                              active
+                                ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
+                                : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#F5F1E8]'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{opt.label}</div>
+                            <div
+                              className={`text-[10px] ${
+                                active ? 'text-brand-100' : 'text-slate-400'
+                              }`}
+                            >
+                              {opt.sub}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Final Format */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                      Final Round Style
+                    </label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { value: 'direct', label: 'Direct Final', sub: '2 Rounds' },
+                          { value: 'alliance', label: 'Team-Up', sub: 'e.g. 3v3' },
+                          { value: 'auto', label: 'Auto', sub: 'Multi-Rd' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = draftFinalFormat === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setDraftFinalFormat(opt.value)}
+                            className={`rounded-xl border px-1.5 py-2 text-center transition ${
+                              active
+                                ? 'border-brand-700 bg-brand-700 text-white shadow-xs'
+                                : 'border-[#D6CFC2] bg-white text-slate-700 hover:bg-[#F5F1E8]'
+                            }`}
+                          >
+                            <div className="text-[11px] font-bold">{opt.label}</div>
+                            <div
+                              className={`text-[10px] ${
+                                active ? 'text-brand-100' : 'text-slate-400'
+                              }`}
+                            >
+                              {opt.sub}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {draftFinalFormat === 'alliance' && (
+                  <p className="text-[11px] text-slate-600">
+                    <strong>Team-Up Final (e.g., 3v3):</strong> Splits an even number of group winners (4, 6, 8…) into <strong>Side A</strong> vs. <strong>Side B</strong> in one championship game (2 rounds total).
                   </p>
-                </div>
-              ) : (
-                <div className="flex items-center text-xs text-slate-500">
-                  Classic head-to-head single-elimination bracket (Round of 4 / 8 / 16 / 32 / 64). Switch to <strong>3 Teams</strong> or <strong>4 Teams</strong> for multi-team 윷놀이 tables!
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Add Teams Bar */}
@@ -901,8 +1302,17 @@ export function TournamentView({
                 {draftBracketSummary && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
                     <Sparkles className="h-3 w-3" />
-                    Auto Bracket: {draftBracketSummary}
+                    Bracket: {draftBracketSummary}
                   </span>
+                )}
+                {draftSetupMode === 'custom' && draftTeams.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={handleAutoBalanceGroups}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D6CFC2] bg-[#FAF8F4] px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-[#EFEAE0]"
+                  >
+                    Auto-Balance Groups
+                  </button>
                 )}
                 <button
                   type="button"
@@ -919,13 +1329,13 @@ export function TournamentView({
                     className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100"
                   >
                     <Shuffle className="h-3.5 w-3.5" />
-                    Shuffle Draw
+                    {draftSetupMode === 'custom' ? 'Shuffle into Groups' : 'Shuffle Draw'}
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 ref={newTeamInputRef}
                 type="text"
@@ -937,13 +1347,32 @@ export function TournamentView({
                     handleAddSingleTeam();
                   }
                 }}
-                placeholder="Type a team name (e.g., Kim Family, Team 1) and press Enter"
+                placeholder="Type a team/family name (e.g., Kim Family) and press Enter"
                 className="flex-1 rounded-xl border border-[#D6CFC2] bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600"
               />
+              {draftSetupMode === 'custom' && (
+                <select
+                  value={newTeamGroupTarget === 'auto' ? 'auto' : String(newTeamGroupTarget)}
+                  onChange={(e) =>
+                    setNewTeamGroupTarget(
+                      e.target.value === 'auto' ? 'auto' : Number(e.target.value)
+                    )
+                  }
+                  aria-label="Target group for new team"
+                  className="rounded-xl border border-[#D6CFC2] bg-[#FAF8F4] px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-brand-600"
+                >
+                  <option value="auto">Auto (Smallest Group)</option>
+                  {Array.from({ length: draftGroupCount }, (_, gIdx) => (
+                    <option key={gIdx} value={gIdx}>
+                      Add to Group {gIdx + 1}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={handleAddSingleTeam}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-800"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-800"
               >
                 <Plus className="h-4 w-4" />
                 Add Team
@@ -984,10 +1413,112 @@ export function TournamentView({
               </div>
             )}
 
-            {/* Team Seed List */}
+            {/* Team Seed List (Auto) or Per-Group Organizer (Custom Groups) */}
             {draftTeams.length === 0 ? (
               <div className="mt-3 rounded-xl border border-dashed border-[#D6CFC2] bg-[#FAF8F4] px-4 py-8 text-center text-xs text-slate-500">
                 No teams added yet. Add at least <strong>2 teams</strong> above to generate your bracket.
+              </div>
+            ) : draftSetupMode === 'custom' ? (
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {Array.from({ length: draftGroupCount }, (_, gIdx) => {
+                  const groupTeams = draftTeams.filter(
+                    (t, idx) =>
+                      (typeof t.groupIndex === 'number' ? t.groupIndex : idx % draftGroupCount) ===
+                      gIdx
+                  );
+                  return (
+                    <div
+                      key={gIdx}
+                      className="flex flex-col overflow-hidden rounded-xl border border-[#E7E2D8] bg-[#FCFBF8]"
+                    >
+                      <div className="flex items-center justify-between border-b border-[#EFEAE0] bg-[#FAF8F4] px-3 py-2">
+                        <span className="text-xs font-bold text-brand-900">
+                          Group {gIdx + 1}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            groupTeams.length === 0
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-brand-50 text-brand-800'
+                          }`}
+                        >
+                          {groupTeams.length} {groupTeams.length === 1 ? 'team' : 'teams'}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-[#EFEAE0] p-1.5">
+                        {groupTeams.length === 0 ? (
+                          <div className="px-2 py-4 text-center text-[11px] text-slate-400">
+                            Empty group — assign a team here or reduce group count.
+                          </div>
+                        ) : (
+                          groupTeams.map((team) => (
+                            <div
+                              key={team.id}
+                              className="flex items-center justify-between gap-1.5 px-2 py-1.5"
+                            >
+                              <div className="min-w-0 flex-1">
+                                {editingTeamId === team.id ? (
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={editingTeamName}
+                                    onChange={(e) => setEditingTeamName(e.target.value)}
+                                    onBlur={handleCommitRenameTeam}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleCommitRenameTeam();
+                                      } else if (e.key === 'Escape') {
+                                        setEditingTeamId(null);
+                                      }
+                                    }}
+                                    className="w-full rounded-lg border border-brand-400 bg-white px-2 py-0.5 text-xs font-semibold text-slate-900 outline-none"
+                                  />
+                                ) : (
+                                  <span className="block truncate text-xs font-semibold text-slate-800">
+                                    {team.name}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <select
+                                  value={gIdx}
+                                  onChange={(e) =>
+                                    handleAssignTeamGroup(team.id, Number(e.target.value))
+                                  }
+                                  aria-label={`Move ${team.name} to another group`}
+                                  className="rounded-md border border-[#D6CFC2] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 outline-none focus:border-brand-600"
+                                >
+                                  {Array.from({ length: draftGroupCount }, (_, optIdx) => (
+                                    <option key={optIdx} value={optIdx}>
+                                      G{optIdx + 1}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartRenameTeam(team)}
+                                  className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                  title="Rename"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveDraftTeam(team.id)}
+                                  className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                  title="Remove"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -1152,15 +1683,19 @@ export function TournamentView({
     : null;
   const activeTeamsPerMatch = activeTournament.teamsPerMatch ?? 2;
   const activeAdvancersPerMatch = activeTournament.advancersPerMatch ?? 1;
-  const activeFormatBadge =
-    activeTeamsPerMatch > 2
-      ? `${activeTournament.teams.length} Teams · ${activeTeamsPerMatch} per Game${
-          activeAdvancersPerMatch > 1 ? ` · Top ${activeAdvancersPerMatch} Advance` : ''
-        }`
-      : `${activeTournament.teams.length} Teams · Round of ${getBracketSize(
-          activeTournament.teams.length
-        )}`;
+  const activeIsCustomGroups = activeTournament.teams.some(
+    (t) => typeof t.groupIndex === 'number'
+  );
   const firstRoundMatchCount = rounds[0]?.length ?? 0;
+  const activeFormatBadge = activeIsCustomGroups
+    ? `${activeTournament.teams.length} Teams · ${firstRoundMatchCount} Custom Groups`
+    : activeTeamsPerMatch > 2
+    ? `${activeTournament.teams.length} Teams · ${activeTeamsPerMatch} per Game${
+        activeAdvancersPerMatch > 1 ? ` · Top ${activeAdvancersPerMatch} Advance` : ''
+      }`
+    : `${activeTournament.teams.length} Teams · Round of ${getBracketSize(
+        activeTournament.teams.length
+      )}`;
   const maxSlotsInFirstRound = Math.max(
     2,
     ...(rounds[0] ?? []).map((m) => getMatchTeamIds(m).length)
@@ -1170,19 +1705,127 @@ export function TournamentView({
 
   const finalMatch = rounds[totalRounds - 1]?.[0];
   const finalSlotCount = finalMatch ? getMatchTeamIds(finalMatch).length : 2;
-  const showFullPodium = finalSlotCount > 2;
+  const isAllianceFinal = Boolean(finalMatch?.isAllianceFinal);
+  const showFullPodium = !isAllianceFinal && finalSlotCount > 2;
 
   const renderMatchCard = (match: TournamentMatch, roundIdx: number) => {
     const isFinalRound = roundIdx === totalRounds - 1;
     const slotTeamIds = getMatchTeamIds(match);
     const winnerIds = getMatchWinnerIds(match);
     const selectionLimit = getMatchSelectionLimit(match, isFinalRound);
-    const isRankedFinal = isFinalRound && slotTeamIds.length > 2;
     const allSlotsFilled = slotTeamIds.every((id) => Boolean(id));
     const matchComplete = isMatchComplete(match, isFinalRound);
     const isPlayable = isAdminAuthenticated && !match.isBye && allSlotsFilled;
+
+    // Dedicated 2-side Alliance Final Card (e.g., 3v3 Final: Side A vs Side B)
+    if (isFinalRound && match.isAllianceFinal) {
+      const half = Math.floor(slotTeamIds.length / 2);
+      const sideASlots = slotTeamIds.slice(0, half);
+      const sideBSlots = slotTeamIds.slice(half);
+      const winningSide = allianceOutcome?.winningSide ?? null;
+
+      const renderAllianceSide = (side: 'A' | 'B', slots: (string | null)[]) => {
+        const isWinner = winningSide === side;
+        const isLoser = Boolean(winningSide && winningSide !== side);
+        const sideBody = (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`text-[11px] font-bold uppercase tracking-wider ${
+                  isWinner ? 'text-amber-800' : 'text-slate-500'
+                }`}
+              >
+                Side {side} ({slots.length} Teams)
+              </span>
+              {isWinner ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  🏆 Winners
+                </span>
+              ) : isPlayable ? (
+                <span className="hidden rounded-md bg-brand-700 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:inline-block">
+                  Win
+                </span>
+              ) : null}
+            </div>
+            <div className="space-y-1">
+              {slots.map((id, idx) => {
+                const t = id ? teamMap.get(id) ?? null : null;
+                return (
+                  <div
+                    key={idx}
+                    className={`flex items-center gap-1.5 text-sm ${
+                      t
+                        ? isWinner
+                          ? 'font-bold text-amber-950'
+                          : isLoser
+                          ? 'text-slate-400 line-through'
+                          : 'font-semibold text-slate-900'
+                        : 'text-xs text-slate-400'
+                    }`}
+                  >
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-60" />
+                    <span className="truncate">{t ? t.name : 'TBD'}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+
+        const cls = `group block w-full px-3 py-2.5 text-left transition ${
+          isWinner
+            ? 'bg-amber-50'
+            : isLoser
+            ? 'bg-slate-50/70'
+            : isPlayable
+            ? 'bg-white hover:bg-brand-50 cursor-pointer'
+            : 'bg-[#FCFBF8]'
+        }`;
+
+        if (isPlayable) {
+          return (
+            <button
+              type="button"
+              onClick={() => void handlePickAllianceSide(match.id, side)}
+              className={cls}
+              title={
+                isWinner
+                  ? `Click to undo Side ${side} win`
+                  : `Click to crown Side ${side} as Champions`
+              }
+            >
+              {sideBody}
+            </button>
+          );
+        }
+        return <div className={cls}>{sideBody}</div>;
+      };
+
+      return (
+        <div className="w-full overflow-hidden rounded-xl border-2 border-amber-300 bg-white shadow-xs ring-1 ring-amber-200/70">
+          <div className="flex items-center justify-between border-b border-amber-200 bg-amber-50/80 px-3 py-1.5 text-[11px] font-bold text-amber-950">
+            <span>
+              {half}v{slotTeamIds.length - half} Final
+            </span>
+            <span className={winningSide ? 'text-emerald-700' : 'text-amber-800'}>
+              {winningSide ? `Side ${winningSide} Won ✓` : 'Pick Winning Side'}
+            </span>
+          </div>
+          {renderAllianceSide('A', sideASlots)}
+          <div className="border-y border-[#EFEAE0] bg-[#FAF8F4] py-0.5 text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+            VS
+          </div>
+          {renderAllianceSide('B', sideBSlots)}
+        </div>
+      );
+    }
+
+    const isRankedFinal = isFinalRound && slotTeamIds.length > 2;
     const showMatchHeader =
-      activeTeamsPerMatch > 2 || slotTeamIds.length > 2 || selectionLimit > 1;
+      activeIsCustomGroups ||
+      activeTeamsPerMatch > 2 ||
+      slotTeamIds.length > 2 ||
+      selectionLimit > 1;
     // Multi-team Final picks in elimination order: 4th -> 3rd -> 2nd -> 1st
     const nextPlaceToPick = isRankedFinal
       ? slotTeamIds.length - winnerIds.length
@@ -1544,7 +2187,7 @@ export function TournamentView({
       </div>
 
       {/* Champion & Final Podium Banner */}
-      {championTeam && (
+      {(championTeam || allianceWinningTeams.length > 0) && (
         <div className="relative overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-gold-50 to-amber-50 p-5 shadow-sm">
           <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
             <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
@@ -1553,19 +2196,25 @@ export function TournamentView({
               </div>
               <div>
                 <div className="text-xs font-bold uppercase tracking-widest text-amber-800">
-                  1st Place · Tournament Champion
+                  {allianceWinningTeams.length > 0
+                    ? `Side ${allianceOutcome?.winningSide} · Tournament Champions`
+                    : '1st Place · Tournament Champion'}
                 </div>
                 <div className="mt-0.5 font-display text-2xl font-bold text-brand-900 sm:text-3xl">
-                  🏆 {championTeam.name}
+                  🏆{' '}
+                  {allianceWinningTeams.length > 0
+                    ? allianceWinningTeams.map((t) => t.name).join(' · ')
+                    : championTeam?.name}
                 </div>
               </div>
             </div>
-            {finalStandingsTeams.slice(1).some(Boolean) ? (
+            {allianceWinningTeams.length === 0 &&
+            finalStandingsTeams.slice(1).some(Boolean) ? (
               <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
                 {finalStandingsTeams.slice(1).map((team, idx) => {
                   if (!team) return null;
                   const place = idx + 2;
-                  const medal = place === 2 ? '🥈' : place === 3 ? '🥉' : '4️⃣';
+                  const medal = place === 2 ? '🥈' : place === 3 ? '🥉' : `#${place}`;
                   return (
                     <span
                       key={team.id}
@@ -1580,7 +2229,7 @@ export function TournamentView({
               </div>
             ) : (
               <span className="rounded-full bg-white/80 px-3 py-1 text-xs font-bold text-amber-900 ring-1 ring-amber-300">
-                Seed #{championTeam.seed} · Winner of {activeTournament.title}
+                Winner of {activeTournament.title}
               </span>
             )}
           </div>
@@ -1611,12 +2260,18 @@ export function TournamentView({
           <div className="inline-flex min-w-full items-stretch gap-8 pb-2">
             {rounds.map((roundMatches, roundIdx) => {
               const isFinalRound = roundIdx === totalRounds - 1;
-              const roundLabel = getRoundLabel(roundIdx, totalRounds, activeTeamsPerMatch);
+              const roundLabel = getRoundLabel(
+                roundIdx,
+                totalRounds,
+                activeTeamsPerMatch,
+                activeIsCustomGroups
+              );
               const roundSub = getRoundSubtitle(
                 roundIdx,
                 totalRounds,
                 activeTeamsPerMatch,
-                roundMatches
+                roundMatches,
+                activeIsCustomGroups
               );
               const playableMatches = roundMatches.filter((m) => !m.isBye);
               const completedCount = playableMatches.filter((m) =>
@@ -1709,7 +2364,7 @@ export function TournamentView({
                                 ? '🥈'
                                 : place === 3
                                 ? '🥉'
-                                : '4️⃣';
+                                : `#${place}`;
                             const rowBg =
                               placedTeam && place === 1
                                 ? 'bg-amber-50/90'
@@ -1748,25 +2403,35 @@ export function TournamentView({
                     ) : (
                       <div
                         className={`w-full rounded-2xl border-2 p-4 text-center transition ${
-                          championTeam
+                          championTeam || allianceWinningTeams.length > 0
                             ? 'border-amber-400 bg-gradient-to-b from-amber-50 to-white shadow-md'
                             : 'border-dashed border-[#D6CFC2] bg-[#FCFBF8]'
                         }`}
                       >
                         <Trophy
                           className={`mx-auto h-8 w-8 ${
-                            championTeam ? 'text-amber-500' : 'text-slate-300'
+                            championTeam || allianceWinningTeams.length > 0
+                              ? 'text-amber-500'
+                              : 'text-slate-300'
                           }`}
                         />
                         <div
                           className={`mt-2 font-display text-lg font-bold ${
-                            championTeam ? 'text-brand-900' : 'text-slate-400'
+                            championTeam || allianceWinningTeams.length > 0
+                              ? 'text-brand-900'
+                              : 'text-slate-400'
                           }`}
                         >
-                          {championTeam ? championTeam.name : 'TBD'}
+                          {allianceWinningTeams.length > 0
+                            ? allianceWinningTeams.map((t) => t.name).join(', ')
+                            : championTeam
+                            ? championTeam.name
+                            : 'TBD'}
                         </div>
                         <div className="mt-0.5 text-[11px] font-medium text-slate-500">
-                          {championTeam
+                          {allianceWinningTeams.length > 0
+                            ? `Side ${allianceOutcome?.winningSide} Champions!`
+                            : championTeam
                             ? `Seed #${championTeam.seed} Champion!`
                             : 'Awaiting Final winner'}
                         </div>
@@ -1792,9 +2457,10 @@ export function TournamentView({
                       Final Standings (1st – {formatOrdinalPlace(finalSlotCount)} Place)
                     </div>
                     <div
-                      className={`grid divide-x divide-[#EFEAE0] ${
-                        finalSlotCount === 4 ? 'grid-cols-4' : 'grid-cols-3'
-                      }`}
+                      className="grid divide-x divide-[#EFEAE0]"
+                      style={{
+                        gridTemplateColumns: `repeat(${finalSlotCount}, minmax(0, 1fr))`,
+                      }}
                     >
                       {Array.from({ length: finalSlotCount }, (_, idx) => {
                         const place = idx + 1;
@@ -1806,7 +2472,7 @@ export function TournamentView({
                             ? '🥈'
                             : place === 3
                             ? '🥉'
-                            : '4️⃣';
+                            : `#${place}`;
                         const colBg =
                           placedTeam && place === 1
                             ? 'bg-amber-50/90'
@@ -1842,27 +2508,35 @@ export function TournamentView({
                   </div>
                 ) : (
                   <div
-                    className={`w-64 rounded-2xl border-2 px-5 py-4 text-center transition ${
-                      championTeam
+                    className={`min-w-64 max-w-md rounded-2xl border-2 px-5 py-4 text-center transition ${
+                      championTeam || allianceWinningTeams.length > 0
                         ? 'border-amber-400 bg-gradient-to-b from-amber-50 to-white shadow-md'
                         : 'border-dashed border-[#D6CFC2] bg-[#FCFBF8]'
                     }`}
                   >
                     <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-800">
                       <Crown className="h-3.5 w-3.5 text-amber-600" />
-                      Champion
+                      {isAllianceFinal ? 'Champions' : 'Champion'}
                     </div>
                     <Trophy
                       className={`mx-auto mt-1.5 h-7 w-7 ${
-                        championTeam ? 'text-amber-500' : 'text-slate-300'
+                        championTeam || allianceWinningTeams.length > 0
+                          ? 'text-amber-500'
+                          : 'text-slate-300'
                       }`}
                     />
                     <div
                       className={`mt-1 font-display text-lg font-bold ${
-                        championTeam ? 'text-brand-900' : 'text-slate-400'
+                        championTeam || allianceWinningTeams.length > 0
+                          ? 'text-brand-900'
+                          : 'text-slate-400'
                       }`}
                     >
-                      {championTeam ? championTeam.name : 'TBD'}
+                      {allianceWinningTeams.length > 0
+                        ? allianceWinningTeams.map((t) => t.name).join(' · ')
+                        : championTeam
+                        ? championTeam.name
+                        : 'TBD'}
                     </div>
                   </div>
                 )}
@@ -1876,12 +2550,18 @@ export function TournamentView({
               const roundIdx = totalRounds - 1 - revIdx;
               const isFinalRound = roundIdx === totalRounds - 1;
               const isFirstRound = roundIdx === 0;
-              const roundLabel = getRoundLabel(roundIdx, totalRounds, activeTeamsPerMatch);
+              const roundLabel = getRoundLabel(
+                roundIdx,
+                totalRounds,
+                activeTeamsPerMatch,
+                activeIsCustomGroups
+              );
               const roundSub = getRoundSubtitle(
                 roundIdx,
                 totalRounds,
                 activeTeamsPerMatch,
-                roundMatches
+                roundMatches,
+                activeIsCustomGroups
               );
               const playableMatches = roundMatches.filter((m) => !m.isBye);
               const completedCount = playableMatches.filter((m) =>

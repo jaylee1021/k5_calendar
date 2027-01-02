@@ -1754,8 +1754,10 @@ app.post('/api/admin/tournaments', async (c) => {
   const matches = Array.isArray(body.matches) ? body.matches : [];
   const eventId = body.eventId?.trim() || null;
   const teamsPerMatch =
-    typeof body.teamsPerMatch === 'number' && [2, 3, 4].includes(body.teamsPerMatch)
-      ? body.teamsPerMatch
+    typeof body.teamsPerMatch === 'number' &&
+    body.teamsPerMatch >= 2 &&
+    body.teamsPerMatch <= 8
+      ? Math.floor(body.teamsPerMatch)
       : 2;
   const advancersPerMatch =
     typeof body.advancersPerMatch === 'number' &&
@@ -1829,8 +1831,10 @@ app.put('/api/admin/tournaments/:id', async (c) => {
   const nextEventId =
     body.eventId !== undefined ? (body.eventId?.trim() || null) : existing.eventId ?? null;
   const nextTeamsPerMatch =
-    body.teamsPerMatch !== undefined && [2, 3, 4].includes(body.teamsPerMatch)
-      ? body.teamsPerMatch
+    body.teamsPerMatch !== undefined &&
+    body.teamsPerMatch >= 2 &&
+    body.teamsPerMatch <= 8
+      ? Math.floor(body.teamsPerMatch)
       : existing.teamsPerMatch ?? 2;
   const rawAdvancers =
     body.advancersPerMatch !== undefined

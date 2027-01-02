@@ -195,6 +195,7 @@ export interface TournamentTeam {
   id: string;
   name: string;
   seed: number; // 1-based seeding order
+  groupIndex?: number; // Optional 0-based custom Round-1 group assignment
 }
 
 export interface TournamentMatchFeedTarget {
@@ -210,18 +211,19 @@ export interface TournamentMatch {
   teamBId: string | null; // backward-compatible slot 1
   winnerId: string | null; // backward-compatible primary winner
   isBye?: boolean;
-  // Multi-team match support (2, 3, or 4 teams competing in one game)
+  // Multi-team & custom group match support
   teamIds?: (string | null)[];
   winnerIds?: string[];
   advancersCount?: number; // 1 (default) or 2 for Top-2 advancing
   feedsTo?: TournamentMatchFeedTarget[];
+  isAllianceFinal?: boolean; // 2-side team-up Final (e.g., 3v3: first half vs second half)
 }
 
 export interface Tournament {
   id: string;
   title: string;
   eventId?: string;
-  teamsPerMatch?: number; // 2 (default), 3, or 4 teams per game
+  teamsPerMatch?: number; // 2 (default), 3, 4, or 5 teams per game
   advancersPerMatch?: number; // 1 (default) or 2 winners advancing per non-final game
   teams: TournamentTeam[];
   matches: TournamentMatch[];

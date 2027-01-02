@@ -5,6 +5,7 @@ import type {
 } from '../types';
 
 export const MAX_TOURNAMENT_TEAMS = 64;
+export type CustomFinalFormat = 'direct' | 'alliance' | 'auto';
 
 /**
  * Smallest power of 2 >= max(2, teamCount), capped at 64 (used for classic 1v1 brackets).
@@ -37,7 +38,7 @@ export function buildSeedOrder(bracketSize: number): number[] {
 }
 
 /**
- * Backward-compatible accessor for all team slots in a match (2, 3, or 4 slots).
+ * Backward-compatible accessor for all team slots in a match (2+ slots).
  */
 export function getMatchTeamIds(match: TournamentMatch): (string | null)[] {
   if (Array.isArray(match.teamIds) && match.teamIds.length > 0) {
@@ -67,14 +68,18 @@ export function getMatchAdvancersCount(match: TournamentMatch): number {
 
 /**
  * Number of teams to rank/select in this match:
+ * - Alliance Final (e.g., 3v3): 1 side wins (half of slots)
+ * - Multi-team Final (3+ teams): all slots (so Nth -> ... -> 2nd -> 1st place can all be picked)
  * - Non-final matches: advancersCount (1 default, or 2 for Top-2 multi-team games)
- * - Multi-team Final (3 or 4 teams): all slots (so 1st, 2nd, 3rd, 4th place can all be picked)
  */
 export function getMatchSelectionLimit(
   match: TournamentMatch,
   isFinalRound: boolean
 ): number {
   const slotCount = getMatchTeamIds(match).length;
+  if (isFinalRound && match.isAllianceFinal) {
+    return Math.max(1, Math.floor(slotCount / 2));
+  }
   if (isFinalRound && slotCount > 2) {
     return slotCount;
   }
@@ -82,12 +87,15 @@ export function getMatchSelectionLimit(
 }
 
 /**
- * Formats 1 -> "1st", 2 -> "2nd", 3 -> "3rd", 4 -> "4th".
+ * Formats 1 -> "1st", 2 -> "2nd", 3 -> "3rd", 4 -> "4th", 5 -> "5th", ...
  */
 export function formatOrdinalPlace(rank: number): string {
-  if (rank === 1) return '1st';
-  if (rank === 2) return '2nd';
-  if (rank === 3) return '3rd';
+  const mod100 = rank % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${rank}th`;
+  const mod10 = rank % 10;
+  if (mod10 === 1) return `${rank}st`;
+  if (mod10 === 2) return `${rank}nd`;
+  if (mod10 === 3) return `${rank}rd`;
   return `${rank}th`;
 }
 
@@ -110,7 +118,13 @@ function syncLegacyMatchFields(match: TournamentMatch, isFinalRound = false): vo
   match.winnerIds = winnerIds;
   match.teamAId = teamIds[0] ?? null;
   match.teamBId = teamIds[1] ?? null;
-  // For multi-team Finals, picks go from last place up to 1st (4th -> 3rd -> 2nd -> 1st),
+
+  if (isFinalRound && match.isAllianceFinal) {
+    match.winnerId = winnerIds[0] ?? null;
+    return;
+  }
+
+  // For multi-team ranked Finals, picks go from last place up to 1st (e.g., 4th -> 3rd -> 2nd -> 1st),
   // so the 1st-place champion is the final pick (index teamIds.length - 1).
   if (isFinalRound && teamIds.length > 2) {
     match.winnerId =
@@ -126,13 +140,17 @@ function syncLegacyMatchFields(match: TournamentMatch, isFinalRound = false): vo
 export function getRoundLabel(
   roundIndex: number,
   totalRounds: number,
-  teamsPerMatch = 2
+  teamsPerMatch = 2,
+  isCustomGroups = false
 ): string {
   const fromEnd = totalRounds - roundIndex;
   if (fromEnd === 1) return 'Final';
+  if (totalRounds === 2 && roundIndex === 0 && (isCustomGroups || teamsPerMatch > 2)) {
+    return 'Initial Round';
+  }
   if (fromEnd === 2) return 'Semifinals';
   if (fromEnd === 3) return 'Quarterfinals';
-  if (teamsPerMatch === 2) {
+  if (teamsPerMatch === 2 && !isCustomGroups) {
     if (fromEnd === 4) return 'Round of 16';
     if (fromEnd === 5) return 'Round of 32';
     if (fromEnd === 6) return 'Round of 64';
@@ -144,17 +162,25 @@ export function getRoundSubtitle(
   roundIndex: number,
   totalRounds: number,
   teamsPerMatch = 2,
-  roundMatches?: TournamentMatch[]
+  roundMatches?: TournamentMatch[],
+  isCustomGroups = false
 ): string {
   const fromEnd = totalRounds - roundIndex;
   if (fromEnd === 1) {
-    if (teamsPerMatch > 2 && roundMatches?.[0]) {
-      const slots = getMatchTeamIds(roundMatches[0]).length;
-      return `${slots}-Team Final`;
+    const finalMatch = roundMatches?.[0];
+    if (finalMatch) {
+      const slots = getMatchTeamIds(finalMatch).length;
+      if (finalMatch.isAllianceFinal) {
+        const half = Math.floor(slots / 2);
+        return `${half}v${slots - half} Final`;
+      }
+      if (slots > 2) {
+        return `${slots}-Team Final`;
+      }
     }
     return 'Championship';
   }
-  if (teamsPerMatch === 2) {
+  if (teamsPerMatch === 2 && !isCustomGroups) {
     if (fromEnd === 2) return 'Round of 4';
     if (fromEnd === 3) return 'Round of 8';
     const teamsInRound = Math.pow(2, fromEnd);
@@ -166,17 +192,162 @@ export function getRoundSubtitle(
 
 /**
  * Distributes `totalItems` evenly across `bucketCount` buckets (each bucket differs by at most 1).
+ * e.g., buildBalancedCounts(20, 6) -> [4, 4, 3, 3, 3, 3]
  */
-function buildBalancedCounts(totalItems: number, bucketCount: number): number[] {
-  const base = Math.floor(totalItems / bucketCount);
-  const remainder = totalItems % bucketCount;
-  return Array.from({ length: bucketCount }, (_, i) => base + (i < remainder ? 1 : 0));
+export function buildBalancedCounts(totalItems: number, bucketCount: number): number[] {
+  const safeBuckets = Math.max(1, bucketCount);
+  const base = Math.floor(totalItems / safeBuckets);
+  const remainder = totalItems % safeBuckets;
+  return Array.from({ length: safeBuckets }, (_, i) => base + (i < remainder ? 1 : 0));
+}
+
+/**
+ * Assigns balanced `groupIndex` values (0..groupCount-1) to all teams.
+ * Optionally shuffles first for a fair random draw into the custom group sizes.
+ */
+export function balanceTeamsIntoGroups(
+  teams: TournamentTeam[],
+  groupCount: number,
+  shouldShuffle = false
+): TournamentTeam[] {
+  const safeGroups = Math.max(1, Math.min(groupCount, Math.max(1, teams.length)));
+  const ordered = shouldShuffle ? shuffleTeams(teams) : teams.map((t, idx) => ({ ...t, seed: idx + 1 }));
+  const counts = buildBalancedCounts(ordered.length, safeGroups);
+
+  const result: TournamentTeam[] = [];
+  let cursor = 0;
+  counts.forEach((size, groupIdx) => {
+    for (let i = 0; i < size && cursor < ordered.length; i++) {
+      result.push({ ...ordered[cursor], groupIndex: groupIdx });
+      cursor++;
+    }
+  });
+  return result.map((t, idx) => ({ ...t, seed: idx + 1 }));
+}
+
+/**
+ * Shared helper that builds subsequent rounds from a populated Round 0.
+ */
+function buildSubsequentRounds(
+  round0Matches: TournamentMatch[],
+  maxPerGameForAuto: number,
+  advancersPerMatch: number,
+  finalFormat: CustomFinalFormat
+): TournamentMatch[] {
+  const rounds: TournamentMatch[][] = [round0Matches];
+
+  let roundIdx = 0;
+  while (rounds[roundIdx].length > 1) {
+    const prevRound = rounds[roundIdx];
+    const totalAdvancing = prevRound.reduce(
+      (sum, m) => sum + getMatchAdvancersCount(m),
+      0
+    );
+
+    const nextRoundIdx = roundIdx + 1;
+    const forceDirectFinal = finalFormat === 'direct' || finalFormat === 'alliance';
+    const nextGameCount =
+      forceDirectFinal || totalAdvancing <= maxPerGameForAuto
+        ? 1
+        : Math.ceil(totalAdvancing / maxPerGameForAuto);
+    const nextSlotCounts = buildBalancedCounts(totalAdvancing, nextGameCount);
+
+    const nextMatches: TournamentMatch[] = nextSlotCounts.map((slotCount, mIdx) => {
+      const isFinal = nextGameCount === 1;
+      const isAllianceFinal =
+        isFinal && finalFormat === 'alliance' && slotCount >= 4 && slotCount % 2 === 0;
+      const matchAdvancers = isFinal
+        ? isAllianceFinal
+          ? Math.floor(slotCount / 2)
+          : slotCount > 2
+          ? slotCount
+          : 1
+        : Math.min(advancersPerMatch, Math.max(1, slotCount - 1));
+
+      const match: TournamentMatch = {
+        id: `r${nextRoundIdx}-m${mIdx}`,
+        roundIndex: nextRoundIdx,
+        matchIndex: mIdx,
+        teamAId: null,
+        teamBId: null,
+        winnerId: null,
+        teamIds: Array.from({ length: slotCount }, () => null),
+        winnerIds: [],
+        advancersCount: matchAdvancers,
+        feedsTo: [],
+        ...(isAllianceFinal ? { isAllianceFinal: true } : {}),
+      };
+      syncLegacyMatchFields(match, isFinal);
+      return match;
+    });
+
+    const nextFilledCounts = Array.from({ length: nextGameCount }, () => 0);
+
+    const allocateSlot = (preferredGameIdx: number): TournamentMatchFeedTarget => {
+      for (let offset = 0; offset < nextGameCount; offset++) {
+        const candidateIdx = (preferredGameIdx + offset) % nextGameCount;
+        if (nextFilledCounts[candidateIdx] < nextSlotCounts[candidateIdx]) {
+          const slotIndex = nextFilledCounts[candidateIdx];
+          nextFilledCounts[candidateIdx] += 1;
+          return {
+            matchId: nextMatches[candidateIdx].id,
+            slotIndex,
+          };
+        }
+      }
+      return { matchId: nextMatches[0].id, slotIndex: 0 };
+    };
+
+    const maxAdvInPrev = Math.max(...prevRound.map((m) => getMatchAdvancersCount(m)));
+    if (maxAdvInPrev === 1) {
+      prevRound.forEach((prevMatch, gIdx) => {
+        const targetGameIdx = Math.min(
+          nextGameCount - 1,
+          Math.floor((gIdx * nextGameCount) / prevRound.length)
+        );
+        prevMatch.feedsTo = [allocateSlot(targetGameIdx)];
+      });
+    } else {
+      prevRound.forEach((prevMatch) => {
+        prevMatch.feedsTo = [];
+      });
+      for (let rank = 0; rank < maxAdvInPrev; rank++) {
+        prevRound.forEach((prevMatch, gIdx) => {
+          if (rank < getMatchAdvancersCount(prevMatch)) {
+            const preferredGameIdx = nextGameCount > 1 ? (gIdx + rank) % nextGameCount : 0;
+            prevMatch.feedsTo!.push(allocateSlot(preferredGameIdx));
+          }
+        });
+      }
+    }
+
+    // Auto-propagate any single-team BYE groups in Round 0 into Round 1
+    if (roundIdx === 0) {
+      const nextById = new Map(nextMatches.map((m) => [m.id, m]));
+      prevRound.forEach((m) => {
+        if (m.isBye && m.winnerIds && m.winnerIds[0] && m.feedsTo?.[0]) {
+          const dest = nextById.get(m.feedsTo[0].matchId);
+          if (dest) {
+            const destSlots = getMatchTeamIds(dest);
+            destSlots[m.feedsTo[0].slotIndex] = m.winnerIds[0];
+            dest.teamIds = destSlots;
+            syncLegacyMatchFields(dest, nextGameCount === 1);
+          }
+        }
+      });
+    }
+
+    rounds.push(nextMatches);
+    roundIdx = nextRoundIdx;
+  }
+
+  return rounds.flat();
 }
 
 /**
  * Generates a single-elimination bracket for 2..64 teams supporting:
  * - 2 teams per match (classic seeded power-of-2 bracket with automatic BYEs)
- * - 3 or 4 teams per game (balanced multi-team tables with Top 1 or Top 2 advancing)
+ * - 3, 4, or 5 teams per game (balanced multi-team tables with Top 1 or Top 2 advancing)
  */
 export function generateBracketMatches(
   teams: TournamentTeam[],
@@ -185,7 +356,7 @@ export function generateBracketMatches(
 ): TournamentMatch[] {
   if (teams.length < 2) return [];
 
-  const k = [2, 3, 4].includes(teamsPerMatch) ? teamsPerMatch : 2;
+  const k = [2, 3, 4, 5].includes(teamsPerMatch) ? teamsPerMatch : 2;
   const adv = advancersPerMatch >= 1 && advancersPerMatch < k ? advancersPerMatch : 1;
 
   const sortedTeams = [...teams]
@@ -235,7 +406,6 @@ export function generateBracketMatches(
       const match = byKey.get(`0-${m}`)!;
       match.teamIds = [teamA?.id ?? null, teamB?.id ?? null];
 
-      // Auto-advance BYEs into Round 1
       if (Boolean(teamA) !== Boolean(teamB)) {
         const autoWinner = teamA?.id ?? teamB?.id ?? null;
         if (autoWinner) {
@@ -248,21 +418,18 @@ export function generateBracketMatches(
               const nextSlots = getMatchTeamIds(nextMatch);
               nextSlots[m % 2] = autoWinner;
               nextMatch.teamIds = nextSlots;
-              syncLegacyMatchFields(nextMatch);
+              syncLegacyMatchFields(nextMatch, totalRounds === 2);
             }
           }
         }
       }
-      syncLegacyMatchFields(match);
+      syncLegacyMatchFields(match, totalRounds === 1);
     }
 
     return matches;
   }
 
-  // Multi-team game bracket (3 or 4 teams competing in one game, Top 1 or Top 2 advancing)
-  const rounds: TournamentMatch[][] = [];
-
-  // Round 0: distribute teams evenly using snake seeding so top seeds are spread across tables
+  // Multi-team game bracket (3, 4, or 5 teams competing in one game, Top 1 or Top 2 advancing)
   const totalTeams = sortedTeams.length;
   const round0GameCount = totalTeams <= k ? 1 : Math.ceil(totalTeams / k);
   const round0Buckets: string[][] = Array.from({ length: round0GameCount }, () => []);
@@ -293,101 +460,76 @@ export function generateBracketMatches(
       advancersCount: matchAdvancers,
       feedsTo: [],
     };
-    syncLegacyMatchFields(match);
+    syncLegacyMatchFields(match, isFinal);
     return match;
   });
 
-  rounds.push(round0Matches);
+  return buildSubsequentRounds(round0Matches, k, adv, 'auto');
+}
 
-  // Build subsequent rounds until we reach a single Final match
-  let roundIdx = 0;
-  while (rounds[roundIdx].length > 1) {
-    const prevRound = rounds[roundIdx];
-    const totalAdvancing = prevRound.reduce(
-      (sum, m) => sum + getMatchAdvancersCount(m),
-      0
-    );
+/**
+ * Generates a bracket from explicit user-customized Round-1 groups
+ * (e.g., 20 teams in 6 groups of [4, 4, 3, 3, 3, 3] -> 3v3 Alliance Final,
+ * or 4 groups of [5, 5, 5, 5] -> 4-Team Direct Final, etc.).
+ */
+export function generateCustomGroupBracketMatches(
+  teams: TournamentTeam[],
+  groupCount: number,
+  advancersPerMatch = 1,
+  finalFormat: CustomFinalFormat = 'direct'
+): TournamentMatch[] {
+  if (teams.length < 2) return [];
 
-    const nextRoundIdx = roundIdx + 1;
-    const nextGameCount = totalAdvancing <= k ? 1 : Math.ceil(totalAdvancing / k);
-    const nextSlotCounts = buildBalancedCounts(totalAdvancing, nextGameCount);
+  const safeGroupCount = Math.max(1, Math.min(groupCount, teams.length));
+  const buckets: TournamentTeam[][] = Array.from({ length: safeGroupCount }, () => []);
 
-    const nextMatches: TournamentMatch[] = nextSlotCounts.map((slotCount, mIdx) => {
-      const isFinal = nextGameCount === 1;
-      const matchAdvancers = isFinal
-        ? slotCount > 2
-          ? slotCount
-          : 1
-        : Math.min(adv, Math.max(1, slotCount - 1));
-      const match: TournamentMatch = {
-        id: `r${nextRoundIdx}-m${mIdx}`,
-        roundIndex: nextRoundIdx,
-        matchIndex: mIdx,
-        teamAId: null,
-        teamBId: null,
-        winnerId: null,
-        teamIds: Array.from({ length: slotCount }, () => null),
-        winnerIds: [],
-        advancersCount: matchAdvancers,
-        feedsTo: [],
-      };
-      syncLegacyMatchFields(match);
-      return match;
-    });
+  teams.forEach((team, idx) => {
+    const gIdx =
+      typeof team.groupIndex === 'number' &&
+      team.groupIndex >= 0 &&
+      team.groupIndex < safeGroupCount
+        ? team.groupIndex
+        : idx % safeGroupCount;
+    buckets[gIdx].push(team);
+  });
 
-    // Wire feedsTo from prevRound -> nextMatches
-    const nextFilledCounts = Array.from({ length: nextGameCount }, () => 0);
+  // Drop empty groups cleanly
+  const nonEmptyBuckets = buckets.filter((b) => b.length > 0);
+  if (nonEmptyBuckets.length === 0) return [];
 
-    const allocateSlot = (preferredGameIdx: number): TournamentMatchFeedTarget => {
-      for (let offset = 0; offset < nextGameCount; offset++) {
-        const candidateIdx = (preferredGameIdx + offset) % nextGameCount;
-        if (nextFilledCounts[candidateIdx] < nextSlotCounts[candidateIdx]) {
-          const slotIndex = nextFilledCounts[candidateIdx];
-          nextFilledCounts[candidateIdx] += 1;
-          return {
-            matchId: nextMatches[candidateIdx].id,
-            slotIndex,
-          };
-        }
-      }
-      // Fallback (should never happen since sum(nextSlotCounts) === totalAdvancing)
-      return { matchId: nextMatches[0].id, slotIndex: 0 };
+  const adv = Math.max(1, Math.min(2, advancersPerMatch));
+  const maxGroupSize = Math.max(2, ...nonEmptyBuckets.map((b) => b.length));
+
+  const round0Matches: TournamentMatch[] = nonEmptyBuckets.map((groupTeams, mIdx) => {
+    const teamIds = groupTeams.map((t) => t.id);
+    const isFinal = nonEmptyBuckets.length === 1;
+    const isBye = !isFinal && teamIds.length === 1;
+    const matchAdvancers = isFinal
+      ? teamIds.length > 2
+        ? teamIds.length
+        : 1
+      : isBye
+      ? 1
+      : Math.min(adv, Math.max(1, teamIds.length - 1));
+
+    const match: TournamentMatch = {
+      id: `r0-m${mIdx}`,
+      roundIndex: 0,
+      matchIndex: mIdx,
+      teamAId: teamIds[0] ?? null,
+      teamBId: teamIds[1] ?? null,
+      winnerId: isBye ? teamIds[0] : null,
+      teamIds: isBye ? [teamIds[0], null] : [...teamIds],
+      winnerIds: isBye ? [teamIds[0]] : [],
+      advancersCount: matchAdvancers,
+      feedsTo: [],
+      ...(isBye ? { isBye: true } : {}),
     };
+    syncLegacyMatchFields(match, isFinal);
+    return match;
+  });
 
-    const maxAdvInPrev = Math.max(...prevRound.map((m) => getMatchAdvancersCount(m)));
-    if (maxAdvInPrev === 1) {
-      // Group adjacent games together into the next-round game
-      prevRound.forEach((prevMatch, gIdx) => {
-        const targetGameIdx = Math.min(
-          nextGameCount - 1,
-          Math.floor((gIdx * nextGameCount) / prevRound.length)
-        );
-        prevMatch.feedsTo = [allocateSlot(targetGameIdx)];
-      });
-    } else {
-      // Criss-cross 1st and 2nd place advancers when 2+ next-round tables exist
-      // so teams from the same table don't immediately rematch in the next round
-      prevRound.forEach((prevMatch) => {
-        prevMatch.feedsTo = [];
-      });
-      for (let rank = 0; rank < maxAdvInPrev; rank++) {
-        prevRound.forEach((prevMatch, gIdx) => {
-          if (rank < getMatchAdvancersCount(prevMatch)) {
-            const preferredGameIdx =
-              nextGameCount > 1
-                ? (gIdx + rank) % nextGameCount
-                : 0;
-            prevMatch.feedsTo!.push(allocateSlot(preferredGameIdx));
-          }
-        });
-      }
-    }
-
-    rounds.push(nextMatches);
-    roundIdx = nextRoundIdx;
-  }
-
-  return rounds.flat();
+  return buildSubsequentRounds(round0Matches, Math.min(5, maxGroupSize), adv, finalFormat);
 }
 
 function getFeedTargets(
@@ -397,14 +539,13 @@ function getFeedTargets(
   if (Array.isArray(match.feedsTo)) {
     return match.feedsTo;
   }
-  // Legacy 2-team fallback for tournaments saved before feedsTo existed
   const nextMatch = byKey.get(`${match.roundIndex + 1}-${Math.floor(match.matchIndex / 2)}`);
   if (!nextMatch) return [];
   return [{ matchId: nextMatch.id, slotIndex: match.matchIndex % 2 }];
 }
 
 /**
- * Selects (or toggles off) a winner in a match (2, 3, or 4 teams; 1 or 2 advancers)
+ * Selects (or toggles off) a winner in a match (2+ teams; 1 or 2 advancers; or ranked Final)
  * and safely cascades updates into all downstream rounds.
  */
 export function selectMatchWinner(
@@ -429,7 +570,6 @@ export function selectMatchWinner(
 
   const teamIds = getMatchTeamIds(target);
   if (!teamIds.includes(chosenTeamId)) return cloned;
-  // Require every slot in the game to be filled before recording winners
   if (teamIds.some((id) => !id)) return cloned;
 
   const maxRound = Math.max(...cloned.map((m) => m.roundIndex));
@@ -439,16 +579,13 @@ export function selectMatchWinner(
   let nextWinners: string[];
 
   if (selectionLimit === 1) {
-    // Clicking the current winner undoes it; clicking another team switches winner immediately
     nextWinners = currentWinners[0] === chosenTeamId ? [] : [chosenTeamId];
   } else {
     if (currentWinners.includes(chosenTeamId)) {
-      // Undo this team's placement
       nextWinners = currentWinners.filter((id) => id !== chosenTeamId);
     } else if (currentWinners.length < selectionLimit) {
       nextWinners = [...currentWinners, chosenTeamId];
     } else {
-      // Already at max selections: require clicking an existing ranked team to undo first
       return cloned;
     }
   }
@@ -467,6 +604,7 @@ export function selectMatchWinner(
       const dest = byId.get(feed.matchId);
       if (!dest) return;
 
+      const destIsFinal = dest.roundIndex === maxRound;
       const destSlots = getMatchTeamIds(dest);
       const prevTeam = destSlots[feed.slotIndex] ?? null;
       const nextTeam = srcWinners[rankIdx] ?? null;
@@ -485,11 +623,13 @@ export function selectMatchWinner(
           destWinnersChanged = true;
         }
       } else if (prevTeam && destWinners.includes(prevTeam)) {
-        dest.winnerIds = destWinners.filter((id) => id !== prevTeam);
+        dest.winnerIds = dest.isAllianceFinal
+          ? []
+          : destWinners.filter((id) => id !== prevTeam);
         destWinnersChanged = true;
       }
 
-      syncLegacyMatchFields(dest);
+      syncLegacyMatchFields(dest, destIsFinal);
       if (destWinnersChanged) {
         queue.push(dest);
       }
@@ -500,22 +640,85 @@ export function selectMatchWinner(
 }
 
 /**
- * Returns fixed-length Final placements ordered [1st, 2nd, 3rd, 4th] (with nulls for unpicked places).
- * - Multi-team Final (3 or 4 teams): selections are recorded from last place up (4th -> 3rd -> 2nd -> 1st).
+ * Selects (or toggles off) the winning side ('A' or 'B') of a 2-side Alliance Final (e.g., 3v3).
+ */
+export function selectAllianceFinalSide(
+  matches: TournamentMatch[],
+  matchId: string,
+  side: 'A' | 'B'
+): TournamentMatch[] {
+  const cloned = matches.map((m) => ({
+    ...m,
+    teamIds: [...getMatchTeamIds(m)],
+    winnerIds: [...getMatchWinnerIds(m)],
+    feedsTo: Array.isArray(m.feedsTo) ? m.feedsTo.map((f) => ({ ...f })) : undefined,
+  }));
+
+  const target = cloned.find((m) => m.id === matchId);
+  if (!target || !target.isAllianceFinal) return cloned;
+
+  const teamIds = getMatchTeamIds(target);
+  if (teamIds.some((id) => !id)) return cloned;
+
+  const half = Math.floor(teamIds.length / 2);
+  const sideAIds = teamIds.slice(0, half).filter((id): id is string => Boolean(id));
+  const sideBIds = teamIds.slice(half).filter((id): id is string => Boolean(id));
+  const chosenSideIds = side === 'A' ? sideAIds : sideBIds;
+
+  const currentWinners = getMatchWinnerIds(target);
+  const alreadyWon =
+    currentWinners.length === chosenSideIds.length &&
+    chosenSideIds.every((id) => currentWinners.includes(id));
+
+  target.winnerIds = alreadyWon ? [] : chosenSideIds;
+  syncLegacyMatchFields(target, true);
+  return cloned;
+}
+
+/**
+ * Returns Side A / Side B info for an Alliance Final (e.g., 3v3 Final), or null for standard Finals.
+ */
+export function getAllianceFinalOutcome(matches: TournamentMatch[]): {
+  sideAIds: (string | null)[];
+  sideBIds: (string | null)[];
+  winningSide: 'A' | 'B' | null;
+} | null {
+  if (matches.length === 0) return null;
+  const maxRound = Math.max(...matches.map((m) => m.roundIndex));
+  const finalMatch = matches.find((m) => m.roundIndex === maxRound);
+  if (!finalMatch || !finalMatch.isAllianceFinal) return null;
+
+  const slots = getMatchTeamIds(finalMatch);
+  const half = Math.floor(slots.length / 2);
+  const sideAIds = slots.slice(0, half);
+  const sideBIds = slots.slice(half);
+  const winners = getMatchWinnerIds(finalMatch);
+
+  let winningSide: 'A' | 'B' | null = null;
+  if (winners.length > 0) {
+    if (sideAIds[0] && winners.includes(sideAIds[0])) winningSide = 'A';
+    else if (sideBIds[0] && winners.includes(sideBIds[0])) winningSide = 'B';
+  }
+  return { sideAIds, sideBIds, winningSide };
+}
+
+/**
+ * Returns fixed-length Final placements ordered [1st, 2nd, 3rd, ...] (with nulls for unpicked places).
+ * - Multi-team ranked Final (3+ teams): selections are recorded from last place up (e.g., 4th -> 3rd -> 2nd -> 1st).
  * - Classic 2-team Final: picking 1st automatically places the other finalist as 2nd.
+ * - Alliance Final: returns empty (use getAllianceFinalOutcome instead).
  */
 export function getFinalStandingsIds(matches: TournamentMatch[]): (string | null)[] {
   if (matches.length === 0) return [];
   const maxRound = Math.max(...matches.map((m) => m.roundIndex));
   const finalMatch = matches.find((m) => m.roundIndex === maxRound);
-  if (!finalMatch) return [];
+  if (!finalMatch || finalMatch.isAllianceFinal) return [];
   const ranked = getMatchWinnerIds(finalMatch);
   const slots = getMatchTeamIds(finalMatch);
 
   if (slots.length > 2) {
     const standings: (string | null)[] = Array.from({ length: slots.length }, () => null);
     ranked.forEach((teamId, pickIdx) => {
-      // pickIdx 0 -> last place (index slots.length - 1), ..., last pick -> 1st place (index 0)
       const placeIdx = slots.length - 1 - pickIdx;
       if (placeIdx >= 0 && placeIdx < slots.length) {
         standings[placeIdx] = teamId;
@@ -533,9 +736,15 @@ export function getFinalStandingsIds(matches: TournamentMatch[]): (string | null
 }
 
 /**
- * Returns the tournament champion (1st place) team ID once decided.
+ * Returns the tournament champion (1st place) team ID once decided (or first team of winning Alliance side).
  */
 export function getTournamentChampionId(matches: TournamentMatch[]): string | null {
+  const alliance = getAllianceFinalOutcome(matches);
+  if (alliance) {
+    if (alliance.winningSide === 'A') return alliance.sideAIds[0] ?? null;
+    if (alliance.winningSide === 'B') return alliance.sideBIds[0] ?? null;
+    return null;
+  }
   return getFinalStandingsIds(matches)[0] ?? null;
 }
 
@@ -569,7 +778,7 @@ export function shuffleTeams(teams: TournamentTeam[]): TournamentTeam[] {
 }
 
 /**
- * Human-readable bracket structure summary for the Create/Edit preview badge.
+ * Human-readable bracket structure summary for Auto Bracket mode.
  */
 export function describeBracketStructure(
   teamCount: number,
@@ -598,6 +807,49 @@ export function describeBracketStructure(
     if (isFinal) {
       const slots = getMatchTeamIds(roundMatches[0]).length;
       return `${slots}-Team Final`;
+    }
+    return `${roundMatches.length} ${roundMatches.length === 1 ? 'Game' : 'Games'}`;
+  });
+
+  return parts.join(' → ');
+}
+
+/**
+ * Human-readable bracket structure summary for Custom Groups mode.
+ */
+export function describeCustomGroupStructure(
+  teams: TournamentTeam[],
+  groupCount: number,
+  advancersPerMatch = 1,
+  finalFormat: CustomFinalFormat = 'direct'
+): string | null {
+  if (teams.length < 2) return null;
+  const previewMatches = generateCustomGroupBracketMatches(
+    teams,
+    groupCount,
+    advancersPerMatch,
+    finalFormat
+  );
+  const rounds = groupMatchesByRound(previewMatches);
+  if (rounds.length === 0) return null;
+
+  const r0Sizes = rounds[0].map((m) =>
+    m.isBye ? 1 : getMatchTeamIds(m).filter(Boolean).length
+  );
+
+  const parts = rounds.map((roundMatches, idx) => {
+    const isFinal = idx === rounds.length - 1;
+    if (isFinal) {
+      const fm = roundMatches[0];
+      const slots = getMatchTeamIds(fm).length;
+      if (fm.isAllianceFinal) {
+        const half = Math.floor(slots / 2);
+        return `${half}v${slots - half} Final`;
+      }
+      return `${slots}-Team Final`;
+    }
+    if (idx === 0) {
+      return `${roundMatches.length} Groups (${r0Sizes.join(', ')})`;
     }
     return `${roundMatches.length} ${roundMatches.length === 1 ? 'Game' : 'Games'}`;
   });
